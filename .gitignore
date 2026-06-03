@@ -1,0 +1,49 @@
+# Compiled binaries
+*.o
+*.a
+*.elf
+*.bin
+*.hex
+*.map
+
+# Arduino build output
+build/
+.vscode/
+*.ino.*.hex
+*.ino.*.elf
+
+# Gradle build output
+.gradle/
+build/
+app/build/
+
+# IDE files
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Eclipse
+.project
+.classpath
+.settings/
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# OS files
+.DS_Store
+Thumbs.db
+*.swp
+*.bak
+*.tmp
+
+# APK files
+*.apk
+
+# Local configuration
+local.properties
+
+# Test output
+test-results/
