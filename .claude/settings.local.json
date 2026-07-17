@@ -1,0 +1,31 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(platformio *)",
+      "Bash(pio run *)",
+      "Bash(tasklist)",
+      "Bash(timeout 10 pio system info)",
+      "Bash(pio pkg *)",
+      "Bash(pkill -f \"pio run\")",
+      "Bash(wait)",
+      "Bash(kill %1)",
+      "Bash(python3 -c ' *)",
+      "Bash(python3 *)",
+      "Bash(python -c \"import json,sys; d=json.load\\(sys.stdin\\); pkgs=d.get\\('packages',{}\\); [print\\(f\\\\\"{'[opt]' if v.get\\('optional'\\) else '[req]'} {k} @ {v.get\\('version','?'\\)}\\\\\"\\) for k,v in pkgs.items\\(\\)]\")",
+      "Bash(read pkg *)",
+      "Bash([ -f \"/c/.platformio/packages/$pkg/package.json\" ])",
+      "Bash(python -c 'import json; print\\(json.load\\(open\\('\\\\''/c/.platformio/packages/__TRACKED_VAR__/package.json'\\\\''\\)\\)['\\\\''version'\\\\'']\\)')",
+      "Bash(ping -n 3 registry.npmjs.org)",
+      "Bash(ping -n 3 github.com)",
+      "Bash(ping -n 3 dl.espressif.com)",
+      "Bash(cat .pio/build/debug.ini)",
+      "Bash(cat .pio/build/flags.ini)",
+      "Bash(rm -f /c/.platformio/.cache/downloads/*.lock)",
+      "Bash(rm -rf /c/.platformio/.cache/tmp/pkg-installing-*)",
+      "Bash(rm -rf \"E:/嵌入式/墨水屏/platformio-esp32s3-blink-master/platformio-esp32s3-blink-master/.pio\")",
+      "Bash(taskkill //F //IM platformio.exe)",
+      "Bash(rm -f /c/.platformio/packages.lock)",
+      "Bash(pio lib *)"
+    ]
+  }
+}

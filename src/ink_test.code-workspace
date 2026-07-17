@@ -1,0 +1,9 @@
+{
+	"folders": [
+		{
+			"name": "platformio-esp32s3-blink-master",
+			"path": ".."
+		}
+	],
+	"settings": {}
+}
