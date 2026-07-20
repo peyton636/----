@@ -79,6 +79,7 @@ class GxEPD2_420c_GDEY042Z98 : public GxEPD2_EPD
     void _PowerOn();
     void _PowerOff();
     void _InitDisplay();
+    void _InitPartial();
     void _Update_Full();
   private:
     bool _use_fast_update;

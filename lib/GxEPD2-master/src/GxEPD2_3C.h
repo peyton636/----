@@ -302,6 +302,7 @@ class GxEPD2_3C : public GxEPD2_GFX_BASE_CLASS
     // this is an addressing limitation of the e-paper controllers
     void setPartialWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
     {
+      Serial.print("COME IN ");
       if (!epd2.hasPartialUpdate) return;
       _pw_x = gx_uint16_min(x, width());
       _pw_y = gx_uint16_min(y, height());

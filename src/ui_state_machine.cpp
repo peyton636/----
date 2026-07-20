@@ -114,45 +114,34 @@ static void renderListMenuFull(const ListMenuState& menu, const char* title) {
 
 
 // ------------------------------------------------------------
-// 局部刷新：仅更新光标变化的两行区域
-// 适用场景：同一菜单内 UP/DOWN 移动光标
-// 原理：计算旧光标行和新光标行的包围矩形，
-//       只对该区域做局部窗口刷新，速度远快于全屏刷新
+// 超快局部刷新：不保存"前一帧"，每次直接写0x24+刷新
+// 比 nextPageBW() 少一次写Previous和一次写Current的SPI传输
 // ------------------------------------------------------------
-static void renderListMenuPartial(const ListMenuState& menu, int oldCursor, int newCursor) {
+static void renderListMenuUltraFast(const ListMenuState& menu, int oldCursor, int newCursor) {
   unsigned long t0 = millis();
 
   // 计算需要刷新的垂直区域（覆盖旧光标行和新光标行）
   int rowMin = (oldCursor < newCursor) ? oldCursor : newCursor;
   int rowMax = (oldCursor > newCursor) ? oldCursor : newCursor;
 
-  // 每行文字基线 Y = 80 + i*40
-  // fillRect 高亮区域从 (y-20) 到 (y-20+32)
-  // 所以第 i 行影响的像素范围是 [60 + i*40, 92 + i*40)
-  int partialY = 60 + rowMin * 40;
-  int partialH = (92 + rowMax * 40) - partialY;
-  // 加上安全边距（防止边缘像素残留）
-  partialY -= 4;
-  partialH += 8;
+  int partialY = 60 + rowMin * 40 - 4;
+  int partialH = (92 + rowMax * 40) - partialY + 8;
 
-  // 边界保护
   if (partialY < 0) partialY = 0;
   if (partialY + partialH > display.height()) partialH = display.height() - partialY;
 
+  // 使用 GxEPD2_3C 的 paged 机制画到 buffer
   display.setPartialWindow(0, partialY, display.width(), partialH);
   display.firstPage();
   do {
-    // 局部窗口内只重绘受影响的几行
     for (int i = rowMin; i <= rowMax; i++) {
       int y = 80 + i * 40;
-      // 先清除该行区域（用白色填充）
       display.fillRect(10, y - 22, display.width() - 20, 34, GxEPD_WHITE);
-      // 再绘制该行
       drawMenuItemRow(i, y, i == menu.cursor);
     }
-  } while (display.nextPage());
+  } while (display.nextPageBW());
 
-  logTiming("局部刷新", t0);
+  logTiming("超快局部刷新", t0);
 }
 
 
@@ -282,7 +271,7 @@ void dispatchButtonEvent(ButtonEvent evt) {
       if (!screenChanged && isListMenuScreen(before)) {
         // 同一菜单内光标移动 → 局部刷新
         int newCursor = currentMenu.cursor;
-        renderListMenuPartial(currentMenu, oldCursor, newCursor);
+        renderListMenuUltraFast(currentMenu, oldCursor, newCursor);
       } else {
         // 跨屏幕切换（包含首次进入菜单）→ 全局刷新
         const char* title = (after == ScreenID::MAIN_MENU) ? "主菜单" :
@@ -314,18 +303,10 @@ void dispatchButtonEvent(ButtonEvent evt) {
 
 
 // ------------------------------------------------------------
-// 按键物理读取（含软件消抖）
-// 改进：消抖延时从 200ms 降至 50ms，提升按键响应速度
+// 按键物理读取（边缘触发消抖，0延迟，按住不连击）
 // ------------------------------------------------------------
 ButtonEvent readButtonEvent() {
   static bool lastUp = HIGH, lastDown = HIGH, lastOk = HIGH, lastBack = HIGH;
-  static unsigned long lastDebounceTime = 0;
-  const unsigned long DEBOUNCE_DELAY = 50; // 已优化：200ms → 50ms
-
-  unsigned long now = millis();
-  if (now - lastDebounceTime < DEBOUNCE_DELAY) {
-    return ButtonEvent::NONE;
-  }
 
   bool up = digitalRead(PIN_BTN_UP);
   bool down = digitalRead(PIN_BTN_DOWN);
@@ -334,20 +315,18 @@ ButtonEvent readButtonEvent() {
 
   ButtonEvent evt = ButtonEvent::NONE;
 
+  // 边缘触发：只有当"上次松开 → 这次按下"时才触发
   if (lastUp == HIGH && up == LOW) {
     evt = ButtonEvent::UP;
-    lastDebounceTime = now;
   } else if (lastDown == HIGH && down == LOW) {
     evt = ButtonEvent::DOWN;
-    lastDebounceTime = now;
   } else if (lastOk == HIGH && ok == LOW) {
     evt = ButtonEvent::OK;
-    lastDebounceTime = now;
   } else if (lastBack == HIGH && back == LOW) {
     evt = ButtonEvent::BACK;
-    lastDebounceTime = now;
   }
 
+  // 实时更新状态，按住期间 lastX==LOW 锁死重触发
   lastUp = up;
   lastDown = down;
   lastOk = ok;

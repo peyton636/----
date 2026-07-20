@@ -1,80 +1,144 @@
-// 4.2寸 黑白红三色墨水屏 驱动示例（含图片显示）
-// 硬件: ESP32-S3 + YuToo DIY 24P驱动板 v1.4
-// 屏幕: HINK-E042A13-A0 (400x300, 黑白红三色)
-
+// 刷新速度测试: UP=全刷, DOWN=局刷, OK=停止
 #include <GxEPD2_3C.h>
-#include <U8g2_for_Adafruit_GFX.h>
 #include "ui_state_machine.h"
 
-// ============================================================
-// 如何显示自己的图片：
-// 1. 用画图工具把图片缩小到 400x300 以内
-// 2. 打开 https://javl.github.io/image2cpp/
-// 3. 上传图片，设置画布大小，选 "Arduino code"
-// 4. 生成代码后，把数组粘贴到下面
-// 5. 用 display.drawBitmap() 或 drawImage() 显示
-// ============================================================
-
-
-// 4.2寸黑白红三色墨水屏驱动类
-// GDEW042Z15 是 4.2寸黑白红三色的通用驱动型号
 GxEPD2_3C<GxEPD2_420c_GDEY042Z98, GxEPD2_420c_GDEY042Z98::HEIGHT> display(
     GxEPD2_420c_GDEY042Z98(EPD_CS, EPD_DC, EPD_RST, EPD_BUSY));
 
-U8G2_FOR_ADAFRUIT_GFX u8g2Fonts;
+static SPIClass *g_spi = nullptr;
+static bool displayReady = false;
+static unsigned long lastTestMs = 0;
+static int testCount = 0;
+
+// 裸 SPI 命令发送（代替 protected 的 _writeCommand/_writeData）
+static void rawCmd(uint8_t c) {
+    g_spi->beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(EPD_DC, LOW);
+    digitalWrite(EPD_CS, LOW);
+    g_spi->transfer(c);
+    digitalWrite(EPD_CS, HIGH);
+    digitalWrite(EPD_DC, HIGH);
+    g_spi->endTransaction();
+}
+static void rawData(uint8_t d) {
+    g_spi->beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(EPD_CS, LOW);
+    g_spi->transfer(d);
+    digitalWrite(EPD_CS, HIGH);
+    g_spi->endTransaction();
+}
 
 void setup()
 {
     Serial.begin(115200);
-    Serial.println("墨水屏初始化中...");
+    delay(500);
 
-    // 初始化按键引脚
     pinMode(PIN_BTN_UP, INPUT_PULLUP);
     pinMode(PIN_BTN_DOWN, INPUT_PULLUP);
     pinMode(PIN_BTN_OK, INPUT_PULLUP);
-    pinMode(PIN_BTN_BACK, INPUT_PULLUP);// 上拉输入
+    pinMode(PIN_BTN_BACK, INPUT_PULLUP);
 
-    // 初始化 SPI（使用自定义引脚）
     SPIClass *spi = new SPIClass(SPI);
-    spi->begin(EPD_SCK, -1, EPD_MOSI, EPD_CS);  // SCK, MISO(不用), MOSI, SS
+    spi->begin(EPD_SCK, -1, EPD_MOSI, EPD_CS);
+    g_spi = spi;
+    display.epd2.selectSPI(*spi, SPISettings(4000000, MSBFIRST, SPI_MODE0));
 
-    display.epd2.selectSPI(*spi, SPISettings(4000000, MSBFIRST, SPI_MODE0));// 配置和 墨水屏通信的spi接口 
-
-    // 初始化墨水屏
     display.init(115200, true, 2, false);
-    display.setRotation(0);  // 0=竖屏, 1=横屏
+    display.setRotation(0);
 
-    // 初始化字体
-    u8g2Fonts.begin(display);
-    u8g2Fonts.setFontMode(1);
-    u8g2Fonts.setFontDirection(0);
-    u8g2Fonts.setForegroundColor(GxEPD_BLACK);
-    u8g2Fonts.setBackgroundColor(GxEPD_WHITE);
+    Serial.println("\n==============================");
+    Serial.println(" 刷新速度测试");
+    Serial.println(" UP  = 全局刷新");
+    Serial.println(" DOWN = 局部刷新");
+    Serial.println(" OK  = 停止");
+    Serial.println("==============================\n");
 
-    Serial.println("墨水屏初始化完成!");
+    // 先画一个初始画面
+    display.setFullWindow();
+    display.firstPage();
+    do {
+        display.fillScreen(GxEPD_WHITE);
+        display.setTextColor(GxEPD_BLACK);
+        display.setTextSize(2);
+        display.setCursor(50, 130);
+        display.print("speed test ");
+        display.drawRect(10, 10, 380, 280, GxEPD_BLACK);
+    } while (display.nextPage());
 
-    // 初始化状态机，显示主菜单
-    screenStack.reset(ScreenID::MAIN_MENU);
-    renderCurrentScreen();
+    displayReady = true;
+    lastTestMs = millis();
+    Serial.println("初始画面完成，请按键测试");
+}
 
-    Serial.println("主菜单显示完成!");
+void testFullRefresh()
+{
+    testCount++;
+    unsigned long t0 = millis();
+    Serial.print("[全刷 #"); Serial.print(testCount); Serial.print("] 开始... ");
+
+    display.setFullWindow();
+    display.firstPage();
+    do {
+        display.fillScreen(GxEPD_WHITE);
+        display.setTextColor(GxEPD_BLACK);
+        display.setTextSize(2);
+        display.setCursor(50, 100);
+        display.print("Full Refresh");
+        display.setCursor(50, 150);
+        display.print("#");
+        display.print(testCount);
+        display.drawRect(10, 10, 380, 280, GxEPD_BLACK);
+    } while (display.nextPage());
+
+    unsigned long elapsed = millis() - t0;
+    Serial.print(elapsed); Serial.println(" ms");
+    lastTestMs = millis();
+}
+
+void testPartialRefresh() 
+{ 
+    testCount++; 
+    unsigned long t0 = millis(); 
+    Serial.print("[局刷 #"); Serial.print(testCount); Serial.print("] 开始... "); 
+
+    // 使用标准API的局部窗口 + nextPageBW() 实现快速局部更新
+    display.setPartialWindow(0, 0, 400, 300);
+    display.firstPage();
+    Serial.print("COME OUT");
+    do {
+        display.fillScreen(GxEPD_WHITE);
+        display.setTextColor(GxEPD_BLACK);
+        display.setTextSize(2);
+        display.setCursor(50, 130);
+        display.print("refresh test");
+        display.drawRect(10, 10, 380, 280, GxEPD_BLACK);
+    } while (display.nextPageBW());
+
+    unsigned long elapsed = millis() - t0;
+    Serial.print(elapsed); Serial.println(" ms");
+    lastTestMs = millis();
 }
 
 void loop()
 {
     ButtonEvent evt = readButtonEvent();
-    if (evt != ButtonEvent::NONE) {
-        Serial.print("按键事件: ");
-        switch (evt) {
-            case ButtonEvent::UP:    Serial.println("UP"); break;
-            case ButtonEvent::DOWN:  Serial.println("DOWN"); break;
-            case ButtonEvent::OK:    Serial.println("OK"); break;
-            case ButtonEvent::BACK:  Serial.println("BACK"); break;
-            default: break;
-        }
-        dispatchButtonEvent(evt);
+    if (evt == ButtonEvent::NONE) return;
+
+    switch (evt) {
+        case ButtonEvent::UP:
+            Serial.println(">>> 触发全局刷新测试 <<<");
+            testFullRefresh();
+            break;
+        case ButtonEvent::DOWN:
+            Serial.println(">>> 触发局部刷新测试 <<<");
+            testPartialRefresh();
+            break;
+        case ButtonEvent::OK:
+            Serial.println("\n===== 测试结束 =====");
+            Serial.print("总测试次数: "); Serial.println(testCount);
+            while(1) { delay(1000); }
+            break;
+        default:
+            break;
     }
-    // 注意：这里不再使用 delay()。
-    // readButtonEvent() 内部用 millis() 非阻塞消抖，
-    // loop 空转让 CPU 可以及时响应按键中断
 }
