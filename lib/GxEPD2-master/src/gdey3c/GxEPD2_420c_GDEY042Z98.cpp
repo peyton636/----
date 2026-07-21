@@ -364,85 +364,77 @@ void GxEPD2_420c_GDEY042Z98::_Update_Full()
 
 void GxEPD2_420c_GDEY042Z98::refresh_bw(int16_t x, int16_t y, int16_t w, int16_t h)
 {
-  x -= x % 8; // byte boundary
-  w -= w % 8; // byte boundary
-  int16_t x1 = x < 0 ? 0 : x; // limit
-  int16_t y1 = y < 0 ? 0 : y; // limit
-  int16_t w1 = x + w < int16_t(WIDTH) ? w : int16_t(WIDTH) - x; // limit
-  int16_t h1 = y + h < int16_t(HEIGHT) ? h : int16_t(HEIGHT) - y; // limit
+  x -= x % 8;
+  w -= w % 8;
+  int16_t x1 = x < 0 ? 0 : x;
+  int16_t y1 = y < 0 ? 0 : y;
+  int16_t w1 = x + w < int16_t(WIDTH) ? w : int16_t(WIDTH) - x;
+  int16_t h1 = y + h < int16_t(HEIGHT) ? h : int16_t(HEIGHT) - y;
   w1 -= x1 - x;
   h1 -= y1 - y;
-  // 确保电源已打开（之前全刷后可能 powerOff 了）
+
   _PowerOn();
-  // 设置边界波形和显示控制（局部刷新必须）
-  _writeCommand(0x3C); // BorderWavefrom
-  _writeData(0x80);    // 局部模式
-  _writeCommand(0x21); // Display Control
-  _writeData(0x80);    // 局部模式
+
+  _writeCommand(0x3C);
+  _writeData(0x80);
+  _writeCommand(0x21);
+  _writeData(0x00); // 正常模式
   _writeData(0x00);
-  // ★★★ SSD1619A 76字节LUT ★★★
-  // 第一部分(字节0~34): 电压设置, 每字节打包4个2bit相位值
-  //   bits[7:6]=PhaseA, bits[5:4]=PhaseB, bits[3:2]=PhaseC, bits[1:0]=PhaseD
-  //   00=VSS 01=VSH1(驱黑) 10=VSL(驱白) 11=VSH2
-  // 第二部分(字节35~69): 时序, 每组5字节=TP[A] TP[B] TP[C] TP[D] RP[n]
-  // 第三部分(字节70~75): 驱动参数, 写入0x03/0x04/0x3A/0x3B
-  static const uint8_t lut_partial_ssd1619a[76] = {
-    // ===== 电压设置 (0~34) =====
-    // ★来自esphome参考代码的正确映射★
-    // LUT0=BB(黑→黑) VSS不驱动, LUT1=BW(黑→白) VSL驱白
-    // LUT2=WB(白→黑) VSH1驱黑, LUT3=WW(白→白) VSS不驱动
-    // LUT0(BB): VSS
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    // LUT1(BW): VSL(驱白)
-    0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    // LUT2(WB): VSH1(驱黑)
-    0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    // LUT3(WW): VSS
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    // LUT4(VCOM):
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 
-    // ===== 时序设置 (35~69) =====
-    0x1E, 0x00, 0x00, 0x00, 0x00, // Group0: A相30帧, BCD跳过, RP=0(执行1次)
-    0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00,
-
-    // ===== 驱动参数 (70~75) =====
-    0x17, // VGH = 20V  → 0x03
-    0x41, // VSH1 = 15V → 0x04 byte1
-    0xA8, // VSH2 = 5V  → 0x04 byte2
-    0x32, // VSL = -15V → 0x04 byte3
-    0x2C, // 空白行44  → 0x3A
-    0x0A, // 栅极行宽  → 0x3B
-  };
-  // 写前70字节到LUT寄存器0x32
-  _writeCommand(0x32);
-  for (uint16_t i = 0; i < 70; i++) {
-    _writeData(lut_partial_ssd1619a[i]);
+  // 每次局刷前把 0x26 清成 0xFF
+  // R通道全1 → 只走 LUT2(驱黑) 和 LUT3(驱白)，每个像素完整重绘
+  _setPartialRamArea(x1, y1, w1, h1);
+  _writeCommand(0x26);
+  _startTransfer();
+  for (uint32_t i = 0; i < uint32_t(w1) * uint32_t(h1) / 8; i++) {
+    _transfer(0xFF);
   }
-  // 写驱动参数到各自寄存器
-  _writeCommand(0x03); _writeData(lut_partial_ssd1619a[70]);  // VGH
+  _endTransfer();
+
+  // 重新设置地址窗口（上面写 0x26 消耗了地址计数器）
+  _setPartialRamArea(x1, y1, w1, h1);
+
+  // SSD1619A 76字节LUT — 单相大帧数驱动
+  static const uint8_t lut_bw[76] = {
+    // LUT0: 不用
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    // LUT1: 不用
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    // LUT2(R=1,BW=0=黑): PhaseA=VSH1(01)驱黑
+    0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    // LUT3(R=1,BW=1=白): PhaseA=VSL(10)驱白
+    0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    // LUT4: VCOM
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    // 时序: Group0 A相80帧(足够清除红色粒子)
+    0x50, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00,
+    // 驱动参数
+    0x17, 0x41, 0xA8, 0x32, 0x2C, 0x0A,
+  };
+
+  _writeCommand(0x32);
+  for (uint16_t i = 0; i < 70; i++) _writeData(lut_bw[i]);
+
+  _writeCommand(0x03); _writeData(lut_bw[70]);
   _writeCommand(0x04);
-  _writeData(lut_partial_ssd1619a[71]);  // VSH1
-  _writeData(lut_partial_ssd1619a[72]);  // VSH2
-  _writeData(lut_partial_ssd1619a[73]);  // VSL
-  _writeCommand(0x3A); _writeData(lut_partial_ssd1619a[74]);  // 空白行
-  _writeCommand(0x3B); _writeData(lut_partial_ssd1619a[75]);  // 栅极行宽
-  // VCOM电压设置
-  _writeCommand(0x2C);
-  _writeData(0x26);
-  // ★★★ 不再写0x26(红色/上一帧RAM) ★★★
-  // nextPageBW() 已经在外面管理了:
-  //   writeImageToCurrent(0x24) → refresh_bw(差分对比) → writeImageToPrevious(0x26) → writeImageToCurrent(0x24)
-  // 如果在里面清0x26，会破坏差分机制导致新内容画不上去
-  // 执行黑白局部刷新
+  _writeData(lut_bw[71]);
+  _writeData(lut_bw[72]);
+  _writeData(lut_bw[73]);
+  _writeCommand(0x3A); _writeData(lut_bw[74]);
+  _writeCommand(0x3B); _writeData(lut_bw[75]);
+
+  _writeCommand(0x2C); _writeData(0x26);
+
+  // 0x24（新图像）已由 writeImageToCurrent 在此之前写入
   _setPartialRamArea(x1, y1, w1, h1);
   _writeCommand(0x22);
-  _writeData(0xDF);    // SSD1619A 黑白局刷, bit4=1加载自定义LUT
+  _writeData(0xCF);
   _writeCommand(0x20);
   _waitWhileBusy("refresh_bw", partial_refresh_time);
 }
