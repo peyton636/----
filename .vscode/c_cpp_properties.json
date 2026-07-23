@@ -10,6 +10,9 @@
             "includePath": [
                 "E:/嵌入式/墨水屏/platformio-esp32s3-blink-master/platformio-esp32s3-blink-master/include",
                 "E:/嵌入式/墨水屏/platformio-esp32s3-blink-master/platformio-esp32s3-blink-master/src",
+                "C:/.platformio/packages/framework-arduinoespressif32/libraries/WebServer/src",
+                "C:/.platformio/packages/framework-arduinoespressif32/libraries/FS/src",
+                "C:/.platformio/packages/framework-arduinoespressif32/libraries/WiFi/src",
                 "E:/嵌入式/墨水屏/platformio-esp32s3-blink-master/platformio-esp32s3-blink-master/.pio/libdeps/esp32s3/U8g2_for_Adafruit_GFX/src",
                 "E:/嵌入式/墨水屏/platformio-esp32s3-blink-master/platformio-esp32s3-blink-master/lib/GxEPD2-master/src",
                 "E:/嵌入式/墨水屏/platformio-esp32s3-blink-master/platformio-esp32s3-blink-master/lib/Adafruit-GFX-Library-master",
@@ -228,7 +231,6 @@
                 "C:/.platformio/packages/framework-arduinoespressif32/libraries/ESPmDNS/src",
                 "C:/.platformio/packages/framework-arduinoespressif32/libraries/Ethernet/src",
                 "C:/.platformio/packages/framework-arduinoespressif32/libraries/FFat/src",
-                "C:/.platformio/packages/framework-arduinoespressif32/libraries/FS/src",
                 "C:/.platformio/packages/framework-arduinoespressif32/libraries/HTTPClient/src",
                 "C:/.platformio/packages/framework-arduinoespressif32/libraries/HTTPUpdate/src",
                 "C:/.platformio/packages/framework-arduinoespressif32/libraries/HTTPUpdateServer/src",
@@ -245,8 +247,6 @@
                 "C:/.platformio/packages/framework-arduinoespressif32/libraries/Ticker/src",
                 "C:/.platformio/packages/framework-arduinoespressif32/libraries/USB/src",
                 "C:/.platformio/packages/framework-arduinoespressif32/libraries/Update/src",
-                "C:/.platformio/packages/framework-arduinoespressif32/libraries/WebServer/src",
-                "C:/.platformio/packages/framework-arduinoespressif32/libraries/WiFi/src",
                 "C:/.platformio/packages/framework-arduinoespressif32/libraries/WiFiClientSecure/src",
                 "C:/.platformio/packages/framework-arduinoespressif32/libraries/WiFiProv/src",
                 ""
@@ -256,6 +256,9 @@
                 "path": [
                     "E:/嵌入式/墨水屏/platformio-esp32s3-blink-master/platformio-esp32s3-blink-master/include",
                     "E:/嵌入式/墨水屏/platformio-esp32s3-blink-master/platformio-esp32s3-blink-master/src",
+                    "C:/.platformio/packages/framework-arduinoespressif32/libraries/WebServer/src",
+                    "C:/.platformio/packages/framework-arduinoespressif32/libraries/FS/src",
+                    "C:/.platformio/packages/framework-arduinoespressif32/libraries/WiFi/src",
                     "E:/嵌入式/墨水屏/platformio-esp32s3-blink-master/platformio-esp32s3-blink-master/.pio/libdeps/esp32s3/U8g2_for_Adafruit_GFX/src",
                     "E:/嵌入式/墨水屏/platformio-esp32s3-blink-master/platformio-esp32s3-blink-master/lib/GxEPD2-master/src",
                     "E:/嵌入式/墨水屏/platformio-esp32s3-blink-master/platformio-esp32s3-blink-master/lib/Adafruit-GFX-Library-master",
@@ -474,7 +477,6 @@
                     "C:/.platformio/packages/framework-arduinoespressif32/libraries/ESPmDNS/src",
                     "C:/.platformio/packages/framework-arduinoespressif32/libraries/Ethernet/src",
                     "C:/.platformio/packages/framework-arduinoespressif32/libraries/FFat/src",
-                    "C:/.platformio/packages/framework-arduinoespressif32/libraries/FS/src",
                     "C:/.platformio/packages/framework-arduinoespressif32/libraries/HTTPClient/src",
                     "C:/.platformio/packages/framework-arduinoespressif32/libraries/HTTPUpdate/src",
                     "C:/.platformio/packages/framework-arduinoespressif32/libraries/HTTPUpdateServer/src",
@@ -491,8 +493,6 @@
                     "C:/.platformio/packages/framework-arduinoespressif32/libraries/Ticker/src",
                     "C:/.platformio/packages/framework-arduinoespressif32/libraries/USB/src",
                     "C:/.platformio/packages/framework-arduinoespressif32/libraries/Update/src",
-                    "C:/.platformio/packages/framework-arduinoespressif32/libraries/WebServer/src",
-                    "C:/.platformio/packages/framework-arduinoespressif32/libraries/WiFi/src",
                     "C:/.platformio/packages/framework-arduinoespressif32/libraries/WiFiClientSecure/src",
                     "C:/.platformio/packages/framework-arduinoespressif32/libraries/WiFiProv/src",
                     ""

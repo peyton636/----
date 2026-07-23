@@ -1,15 +1,37 @@
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
 #include <GxEPD2_3C.h>
+#include <U8g2_for_Adafruit_GFX.h>
 #include "ui_state_machine.h"
+#include "web_page.h"
 
+// ==================== WiFi 配置（STA 模式） ====================
+const char* WIFI_SSID     = "peyton";   // ← 填入 WiFi 名称
+const char* WIFI_PASSWORD = "Aa123456";   // ← 填入 WiFi 密码
+
+// ==================== 硬件初始化 ====================
 GxEPD2_3C<GxEPD2_420c_GDEY042Z98, GxEPD2_420c_GDEY042Z98::HEIGHT> display(
     GxEPD2_420c_GDEY042Z98(EPD_CS, EPD_DC, EPD_RST, EPD_BUSY));
+
+U8G2_FOR_ADAFRUIT_GFX u8g2Fonts;
 
 static SPIClass *g_spi = nullptr;
 static bool displayReady = false;
 static unsigned long lastTestMs = 0;
 static int testCount = 0;
 
-// 裸 SPI 命令发送（代替 protected 的 _writeCommand/_writeData）
+// ==================== HTTP 服务器 ====================
+WebServer server(80);
+
+// ==================== 待办数据 ====================
+static String g_todoDate = "";
+static String g_todoItems[5];
+static int    g_todoCount = 0;
+static bool   g_hasNewTodos = false;
+static bool   g_firstTodoUpdate = true;  // 首次用全刷清屏，后续用局刷
+
+// ==================== 裸 SPI（保留供测试用） ====================
 static void rawCmd(uint8_t c) {
     g_spi->beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
     digitalWrite(EPD_DC, LOW);
@@ -27,50 +49,114 @@ static void rawData(uint8_t d) {
     g_spi->endTransaction();
 }
 
-void setup()
-{
-    Serial.begin(115200);
-    delay(500);
+// ==================== 待办渲染 ====================
+void drawTodoContent() {
+    int w = display.width();
+    int h = display.height();
 
-    pinMode(PIN_BTN_UP, INPUT_PULLUP);
-    pinMode(PIN_BTN_DOWN, INPUT_PULLUP);
-    pinMode(PIN_BTN_OK, INPUT_PULLUP);
-    pinMode(PIN_BTN_BACK, INPUT_PULLUP);
+    display.fillScreen(GxEPD_WHITE);
 
-    SPIClass *spi = new SPIClass(SPI);
-    spi->begin(EPD_SCK, -1, EPD_MOSI, EPD_CS);
-    g_spi = spi;
-    display.epd2.selectSPI(*spi, SPISettings(4000000, MSBFIRST, SPI_MODE0));
+    // ---- 标题栏（黑底白字） ----
+    display.fillRect(0, 0, w, 50, GxEPD_BLACK);
+    u8g2Fonts.setFont(u8g2_font_wqy16_t_gb2312);
+    u8g2Fonts.setForegroundColor(GxEPD_WHITE);
+    u8g2Fonts.setBackgroundColor(GxEPD_BLACK);
+    u8g2Fonts.setCursor(16, 34);
+    u8g2Fonts.print("今日待办");
 
-    display.init(115200, true, 2, false);
-    display.setRotation(0);
+    // ---- 日期（标题栏右侧） ----
+    if (g_todoDate.length() > 0) {
+        u8g2Fonts.setCursor(w - 130, 34);
+        u8g2Fonts.print(g_todoDate.c_str());
+    }
 
-    Serial.println("\n==============================");
-    Serial.println(" 刷新速度测试");
-    Serial.println(" UP  = 全局刷新");
-    Serial.println(" DOWN = 局部刷新");
-    Serial.println(" OK  = 停止");
-    Serial.println("==============================\n");
+    // ---- 分隔线 ----
+    display.drawFastHLine(10, 62, w - 20, GxEPD_BLACK);
 
-    // 先画一个初始画面
-    display.setFullWindow();
-    display.firstPage();
-    do {
-        display.fillScreen(GxEPD_WHITE);
-        display.setTextColor(GxEPD_BLACK);
-        display.setTextSize(2);
-        display.setCursor(50, 130);
-        display.print("speed test ");
-        display.drawRect(10, 10, 380, 280, GxEPD_BLACK);
-    } while (display.nextPage());
+    // ---- 待办事项列表 ----
+    u8g2Fonts.setForegroundColor(GxEPD_BLACK);
+    u8g2Fonts.setBackgroundColor(GxEPD_WHITE);
 
-    displayReady = true;
-    lastTestMs = millis();
-    Serial.println("初始画面完成，请按键测试");
+    for (int i = 0; i < g_todoCount; i++) {
+        int y = 90 + i * 36;
+        // 圆点符号
+        display.fillCircle(20, y - 4, 3, GxEPD_BLACK);
+        // 事项文字
+        u8g2Fonts.setCursor(36, y);
+        u8g2Fonts.print(g_todoItems[i].c_str());
+    }
+
+    // ---- 底线 ----
+    display.drawFastHLine(10, h - 10, w - 20, GxEPD_BLACK);
 }
 
-void testFullRefresh()
-{
+void renderTodoScreen() {
+    unsigned long t0 = millis();
+    Serial.print("[待办] 渲染中... ");
+
+    if (g_firstTodoUpdate) {
+        // 首次：全刷，确保清干净旧画面
+        g_firstTodoUpdate = false;
+        display.setFullWindow();
+        display.firstPage();
+        do {
+            drawTodoContent();
+        } while (display.nextPage());
+    } else {
+        // 后续：局刷，静默更新
+        drawTodoContent();
+        display.displayWindowBW(0, 0, display.width(), display.height());
+    }
+
+    unsigned long elapsed = millis() - t0;
+    Serial.print(elapsed); Serial.println(" ms");
+    lastTestMs = millis();
+}
+
+// ==================== JSON 解析（轻量，不依赖第三方库） ====================
+static String jsonExtractString(const String& json, const String& key) {
+    String k = "\"" + key + "\":\"";
+    int start = json.indexOf(k);
+    if (start < 0) return "";
+    start += k.length();
+    int end = json.indexOf("\"", start);
+    if (end < 0) return "";
+    return json.substring(start, end);
+}
+
+void handleTodoPost() {
+    String body = server.arg("plain");
+    Serial.println("[HTTP] POST /api/todos");
+    Serial.println(body);
+
+    // 解析日期
+    g_todoDate = jsonExtractString(body, "date");
+
+    // 解析 todos 数组: "todos":["a","b","c"]
+    g_todoCount = 0;
+    int arrStart = body.indexOf("[", body.indexOf("\"todos\":"));
+    int arrEnd   = body.lastIndexOf("]");
+    if (arrStart > 0 && arrEnd > arrStart) {
+        String arr = body.substring(arrStart + 1, arrEnd);
+        int pos = 0;
+        while (pos < arr.length() && g_todoCount < 5) {
+            int itemStart = arr.indexOf("\"", pos);
+            if (itemStart < 0) break;
+            int itemEnd = arr.indexOf("\"", itemStart + 1);
+            if (itemEnd < 0) break;
+            g_todoItems[g_todoCount++] = arr.substring(itemStart + 1, itemEnd);
+            pos = itemEnd + 1;
+        }
+    }
+
+    Serial.print("[HTTP] 收到 "); Serial.print(g_todoCount); Serial.println(" 条待办");
+    g_hasNewTodos = true;
+
+    server.send(200, "text/plain", "OK");
+}
+
+// ==================== 保留的测试函数 ====================
+void testFullRefresh() {
     testCount++;
     unsigned long t0 = millis();
     Serial.print("[全刷 #"); Serial.print(testCount); Serial.print("] 开始... ");
@@ -94,169 +180,214 @@ void testFullRefresh()
     lastTestMs = millis();
 }
 
-void testPartialRefresh() 
-{ 
-    testCount++; 
-    unsigned long t0 = millis(); 
-    Serial.print("[局刷 #"); Serial.print(testCount); Serial.print("] 开始... "); 
+void testPartialRefresh() {
+    testCount++;
+    unsigned long t0 = millis();
+    Serial.print("[局刷 #"); Serial.print(testCount); Serial.print("] 开始... ");
 
-    int buf_size = 400 * 300 / 8;
-    int row_bytes = 400 / 8; // 50 bytes per row
+    display.fillScreen(GxEPD_WHITE);
+    display.setTextColor(GxEPD_BLACK);
+    display.setTextSize(2);
+    display.drawRect(10, 10, 380, 280, GxEPD_BLACK);
+    display.setCursor(50, 120);
+    display.print("Refresh");
+    display.setCursor(50, 155);
+    display.print("Test");
 
-    // ---- 1. 构建 0x24 图案 ----
-    uint8_t *buf = (uint8_t *)malloc(buf_size);
-    memset(buf, 0xFF, buf_size); // 全白底 0xFF
-
-    // 黑色矩形边框：上下横线
-    memset(buf + 10 * row_bytes, 0x00, row_bytes);     // 上横线 y=10
-    memset(buf + 289 * row_bytes, 0x00, row_bytes);     // 下横线 y=289
-
-    // 左右竖线（逐行画）
-    for (int y = 10; y <= 289; y++) {
-        buf[y * row_bytes + 1] = 0x00;   // 左边 x=8~15（第2字节）
-        buf[y * row_bytes + 47] = 0x00;  // 右边 x=376~383（第48字节）
-    }
-
-    // 模拟文字（几条粗横线在中间）
-    for (int y = 120; y < 136; y++) memset(buf + y * row_bytes + 6, 0x00, 10);  // "test" bar
-    for (int y = 155; y < 171; y++) memset(buf + y * row_bytes + 6, 0x00, 10);  // "refresh" bar
-
-    // ---- 2. 上电 & 初始化 ----
-    rawCmd(0x22); rawData(0xC0); rawCmd(0x20); delay(100);
-    rawCmd(0x3C); rawData(0x81);   // 边框跟随源电压
-    rawCmd(0x21); rawData(0x00); rawData(0x00);  // X/Y 起始地址
-    rawCmd(0x11); rawData(0x03);
-    rawCmd(0x44); rawData(0x00); rawData(0x31);
-    rawCmd(0x45); rawData(0x00); rawData(0x00); rawData(0x2B); rawData(0x01);
-    rawCmd(0x4E); rawData(0x00);
-    rawCmd(0x4F); rawData(0x00); rawData(0x00);
-
-    // ---- 3. 写 0x24 (BW) ----
-    rawCmd(0x24);
-    for (int i = 0; i < buf_size; i++) rawData(buf[i]);
-
-    // ---- 4. 写 0x26 (RED) = 全 0x00，压制红粒子 ----
-    rawCmd(0x4E); rawData(0x00);
-    rawCmd(0x4F); rawData(0x00); rawData(0x00);
-    rawCmd(0x26);
-    for (int i = 0; i < buf_size; i++) rawData(0x00);
-
-    free(buf);
-
-    // ---- 5. 局刷专用 LUT：BW 正常驱动 + RED 永远 VSH(按到底) ----
-    
-    static const uint8_t lut_partial_suppress_red[] = {
-            // ===== 电压设置（字节0~34，共35字节）=====
-            // 每字节 bit[7:6]=PhaseA  bit[5:4]=PhaseB  bit[3:2]=PhaseC  bit[1:0]=PhaseD
-            // 源极编码: 00=VSS(0V)  01=VSH1(+15V)  10=VSL(-15V)  11=VSH2(+5V)
-            // VCOM编码: 00=DCVCOM(-2V)  01=VSH1+DCVCOM(+13V)  10=VSL+DCVCOM(-17V)  11=浮空
-
-            // LUT0 变成黑色，
-            0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-
-            // LUT1 变成白色
-            0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-
-            // LUT2 红黑
-         
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-
-            // LUT3 红白 
-           
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-
-            // LUT4 基础vcom
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-
-            // ===== 时序设置（字节35~69，共35字节）=====
-            // 每组5字节: TP[A] TP[B] TP[C] TP[D] RP[n]
-            // TP=0跳过该相位, RP=0表示执行1次
-
-            // Group0: PhaseA=40帧(清红驱白), PhaseB=25帧(驱黑), CD跳过 原来是 ox28 49帧
-            0x28, 0x00, 0x00, 0x00, 0x02,
-
-            // Group1~6: 全部跳过
-            0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00,
-
-            // ===== 驱动参数（字节70~75）=====
-            0x17,  // VGH  = 20V   → 写入0x03
-            0x41,  // VSH1 = 15V   → 写入0x04 byte1 原来是 0x41 15v 
-            0xA8,  // VSH2 = 5V    → 写入0x04 byte2
-            0x32,  // VSL  = -9V  → 写入0x04 byte3  原来是 0x1E -9v  0x32 -15v
-            0x2C,  // 空白行 = 44  → 写入0x3A
-            0x0A,  // 栅极行宽     → 写入0x3B
-};
-    rawCmd(0x32);
-    for (int i = 0; i < sizeof(lut_partial_suppress_red); i++)
-        rawData(lut_partial_suppress_red[i]);
-
-    // ---- 6. 触发局刷 ----
-    rawCmd(0x22); rawData(0xCF); rawCmd(0x20);
-    delay(1000);  // 等待局刷完成
-
-    // 下电
-    rawCmd(0x22); rawData(0xC3); rawCmd(0x20); delay(250);
+    display.displayWindowBW(0, 0, display.width(), display.height());
 
     unsigned long elapsed = millis() - t0;
     Serial.print(elapsed); Serial.println(" ms");
     lastTestMs = millis();
 }
 
-
-
-
-void testRedPolarity()
-{
+void testRedPolarity() {
     Serial.println("=== 0x00 vs 0xFF 精确测试 ===");
     int buf_size = 400 * 300 / 8;
 
-    // ---- 1. 上电 ----
     rawCmd(0x22); rawData(0xC0); rawCmd(0x20); delay(100);
-
-    // ---- 2. 数据模式 & 窗口 ----
-    rawCmd(0x3C); rawData(0x05);   // 跟随源电压（跟库一致）
+    rawCmd(0x3C); rawData(0x05);
     rawCmd(0x11); rawData(0x03);
     rawCmd(0x44); rawData(0x00); rawData(0x31);
     rawCmd(0x45); rawData(0x00); rawData(0x00); rawData(0x2B); rawData(0x01);
     rawCmd(0x4E); rawData(0x00);
     rawCmd(0x4F); rawData(0x00); rawData(0x00);
 
-    // ---- 3. 写 0x24 = 全白 ----
     rawCmd(0x24);
     for (int i = 0; i < buf_size; i++) rawData(0xFF);
 
-    // ---- 4. 写 0x26 = 左半边 0x00，右半边 0xFF ----
     rawCmd(0x4E); rawData(0x00);
     rawCmd(0x4F); rawData(0x00); rawData(0x00);
     rawCmd(0x26);
-    for (int i = 0; i < buf_size / 2; i++) rawData(0xFF);  // 左半 = 0xFF
-    for (int i = 0; i < buf_size / 2; i++) rawData(0xFF);  // 右半 = 0xFF
+    for (int i = 0; i < buf_size; i++) rawData(0xFF);
 
-    // ---- 5. 用 OTP LUT 全刷（跟库 _Update_Full 完全一致）----
-    // 不写 0x32，让 SSD1683 用内置三色波形
-    rawCmd(0x1A); rawData(0x5A); rawData(0x00);  // 温度 = 90°C
-    rawCmd(0x22); rawData(0x91); rawCmd(0x20);   // 加载温度补偿 LUT
+    rawCmd(0x1A); rawData(0x5A); rawData(0x00);
+    rawCmd(0x22); rawData(0x91); rawCmd(0x20);
     delay(2);
-    rawCmd(0x22); rawData(0xC7); rawCmd(0x20);   // 全刷
-    delay(25000);  // 等待 BUSY（全刷最长 25s）
+    rawCmd(0x22); rawData(0xC7); rawCmd(0x20);
+    delay(25000);
 
-    // 下电
     rawCmd(0x22); rawData(0xC3); rawCmd(0x20); delay(250);
-
-    Serial.println("左半边: 0x26=0x00 | 右半边: 0x26=0xFF");
-    Serial.println("哪边是红色，说明 0x26 那个值=红色");
-
+    Serial.println("测试完成");
     lastTestMs = millis();
 }
 
+// ==================== setup ====================
+void setup() {
+    Serial.begin(115200);
+    delay(500);
 
-void loop()
-{
+    // ---- 按键 ----
+    pinMode(PIN_BTN_UP, INPUT_PULLUP);
+    pinMode(PIN_BTN_DOWN, INPUT_PULLUP);
+    pinMode(PIN_BTN_OK, INPUT_PULLUP);
+    pinMode(PIN_BTN_BACK, INPUT_PULLUP);
+
+    // ---- SPI & 墨水屏 ----
+    SPIClass *spi = new SPIClass(SPI);
+    spi->begin(EPD_SCK, -1, EPD_MOSI, EPD_CS);
+    g_spi = spi;
+    display.epd2.selectSPI(*spi, SPISettings(4000000, MSBFIRST, SPI_MODE0));
+    display.init(115200, true, 2, false);
+    display.setRotation(0);
+    u8g2Fonts.begin(display);
+
+    // ---- 初始画面（全刷，显示启动信息） ----
+    display.setFullWindow();
+    display.firstPage();
+    do {
+        display.fillScreen(GxEPD_WHITE);
+        display.drawRect(10, 10, 380, 280, GxEPD_BLACK);
+        display.setTextSize(2);
+        display.setTextColor(GxEPD_BLACK);
+        display.setCursor(100, 120);
+        display.print("InkTodo");
+        display.setTextSize(1);
+        display.setCursor(70, 160);
+        display.print("Starting WiFi...");
+    } while (display.nextPage());
+
+    // ---- WiFi 连接 ----
+    Serial.println("\n==============================");
+    Serial.println(" 墨水屏待办助手");
+    Serial.println("==============================");
+
+    bool wifiOk = false;
+    if (strlen(WIFI_SSID) > 0) {
+        Serial.print("WiFi: ");
+        Serial.println(WIFI_SSID);
+
+        // 清除之前的连接状态
+        WiFi.disconnect(true);
+        delay(200);
+        WiFi.mode(WIFI_STA);
+        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+        Serial.print("连接中");
+        int retry = 0;
+        while (WiFi.status() != WL_CONNECTED && retry < 60) {
+            delay(500);
+            Serial.print(".");
+            retry++;
+        }
+        wifiOk = (WiFi.status() == WL_CONNECTED);
+
+        if (wifiOk) {
+            Serial.println("\nWiFi 已连接!");
+            Serial.print("IP: ");
+            Serial.println(WiFi.localIP());
+
+            // mDNS: 让设备可以用 http://inktodo.local 访问
+            if (MDNS.begin("inktodo")) {
+                Serial.println("mDNS: http://inktodo.local");
+            } else {
+                Serial.println("mDNS 启动失败");
+            }
+        } else {
+            Serial.print("\n连接失败，状态码: ");
+            Serial.println(WiFi.status());
+            Serial.println("常见原因: 1)热点是5GHz(需2.4GHz) 2)密码错误 3)信号太弱");
+            // 扫描周边 WiFi 看看能不能搜到
+            Serial.println("扫描周边 WiFi:");
+            int n = WiFi.scanNetworks();
+            for (int i = 0; i < n && i < 10; i++) {
+                Serial.print("  ");
+                Serial.print(WiFi.SSID(i));
+                Serial.print(" (");
+                Serial.print(WiFi.RSSI(i));
+                Serial.println(" dBm)");
+            }
+        }
+    } else {
+        Serial.println("WiFi: (未配置，请在代码中填入 SSID 和密码)");
+    }
+
+    // ---- HTTP 路由 ----
+    server.on("/", []() {
+        server.send(200, "text/html", HTML_PAGE);
+    });
+    server.on("/api/todos", HTTP_POST, handleTodoPost);
+    server.begin();
+
+    if (wifiOk) {
+        Serial.print("HTTP 已启动: http://inktodo.local 或 http://");
+        Serial.println(WiFi.localIP());
+    } else {
+        Serial.println("HTTP 已启动 (WiFi 未连接，无法外部访问)");
+    }
+
+    // ---- 更新画面：显示 IP 状态（局刷，快！） ----
+    display.fillScreen(GxEPD_WHITE);
+    display.drawRect(10, 10, 380, 280, GxEPD_BLACK);
+    display.setTextSize(2);
+    display.setTextColor(GxEPD_BLACK);
+    display.setCursor(100, 80);
+    display.print("InkTodo");
+
+    u8g2Fonts.setFont(u8g2_font_wqy16_t_gb2312);
+    u8g2Fonts.setForegroundColor(GxEPD_BLACK);
+    u8g2Fonts.setBackgroundColor(GxEPD_WHITE);
+
+    if (wifiOk) {
+        u8g2Fonts.setCursor(40, 120);
+        u8g2Fonts.print("浏览器打开:");
+        display.setTextSize(2);
+        display.setTextColor(GxEPD_BLACK);
+        display.setCursor(40, 155);
+        display.print("inktodo.local");
+        display.setTextSize(1);
+        u8g2Fonts.setCursor(40, 195);
+        u8g2Fonts.print("或访问 IP:");
+        display.setCursor(40, 215);
+        display.print(WiFi.localIP());
+    } else {
+        u8g2Fonts.setCursor(40, 130);
+        u8g2Fonts.print("WiFi 未连接");
+        u8g2Fonts.setCursor(40, 170);
+        u8g2Fonts.print("请填入 SSID 和密码");
+        u8g2Fonts.setCursor(40, 210);
+        u8g2Fonts.print("按 BACK 键测试红显");
+    }
+
+    display.displayWindowBW(0, 0, display.width(), display.height());
+
+    displayReady = true;
+    lastTestMs = millis();
+    Serial.println("初始化完成");
+}
+
+// ==================== loop ====================
+void loop() {
+    // ---- 必须高频调用，处理 HTTP 请求 ----
+    server.handleClient();
+
+    // ---- 检测新待办 → 渲染到墨水屏 ----
+    if (g_hasNewTodos) {
+        g_hasNewTodos = false;
+        renderTodoScreen();
+    }
+
+    // ---- 按键（保留测试功能：UP=全刷 DOWN=局刷 BACK=红色测试） ----
     ButtonEvent evt = readButtonEvent();
     if (evt == ButtonEvent::NONE) return;
 
@@ -272,7 +403,7 @@ void loop()
         case ButtonEvent::OK:
             Serial.println("\n===== 测试结束 =====");
             Serial.print("总测试次数: "); Serial.println(testCount);
-            while(1) { delay(1000); }
+            while (1) { delay(1000); }
             break;
         case ButtonEvent::BACK:
             Serial.println(">>> 红色极性测试 (0x00 vs 0xFF) <<<");
