@@ -1,5 +1,6 @@
 #include <WiFi.h>
 #include <WebServer.h>
+#include <HTTPClient.h>
 #include <ESPmDNS.h>
 #include <GxEPD2_3C.h>
 #include <U8g2_for_Adafruit_GFX.h>
@@ -9,6 +10,12 @@
 // ==================== WiFi 配置（STA 模式） ====================
 const char* WIFI_SSID     = "peyton";   // ← 填入 WiFi 名称
 const char* WIFI_PASSWORD = "Aa123456";   // ← 填入 WiFi 密码
+
+// ==================== 云服务器配置 ====================
+const char* SERVER_URL    = "http://47.97.5.78";
+const int POLL_INTERVAL   = 5000;        // 轮询间隔（毫秒）
+unsigned long lastPollTime = 0;
+int lastVersion = -1;
 
 // ==================== 硬件初始化 ====================
 GxEPD2_3C<GxEPD2_420c_GDEY042Z98, GxEPD2_420c_GDEY042Z98::HEIGHT> display(
@@ -102,9 +109,20 @@ void renderTodoScreen() {
         do {
             drawTodoContent();
         } while (display.nextPage());
+        // 全刷会把 0x26 写满 0xFF（红色通道），若不同步，下一次局刷会以"全白"
+        // 作为上一帧，旧文字无法被 BW 相位擦除 → 字体重叠。这里把刚画好的当前帧
+        // 写入 0x26，作为下次局刷的差分基准。
+        display.writeCurrentToPrevious();
     } else {
         // 后续：局刷，静默更新
+        // 注意：不要调用 writeScreenBuffer，否则会清空芯片内部"上一帧"数据，
+        // 导致 SSD1683 在 Normal 模式下无法正确判断像素过渡类型，造成字体重叠。
+        // displayWindowBW 内部已完整处理：写当前帧→刷新→存上一帧。
+        
+        // 绘制新内容（fillScreen会先清除ESP32内存buffer）
         drawTodoContent();
+        
+        // 执行局部刷新
         display.displayWindowBW(0, 0, display.width(), display.height());
     }
 
@@ -122,6 +140,23 @@ static String jsonExtractString(const String& json, const String& key) {
     int end = json.indexOf("\"", start);
     if (end < 0) return "";
     return json.substring(start, end);
+}
+
+static int jsonExtractInt(const String& json, const String& key) {
+    String k = "\"" + key + "\":";
+    int start = json.indexOf(k);
+    if (start < 0) return 0;
+    start += k.length();
+    // 跳过空格
+    while (start < json.length() && (json[start] == ' ' || json[start] == '\t')) {
+        start++;
+    }
+    int end = start;
+    // 找到数字结束位置
+    while (end < json.length() && (isdigit(json[end]) || json[end] == '-')) {
+        end++;
+    }
+    return json.substring(start, end).toInt();
 }
 
 void handleTodoPost() {
@@ -153,6 +188,142 @@ void handleTodoPost() {
     g_hasNewTodos = true;
 
     server.send(200, "text/plain", "OK");
+}
+
+// ==================== 云服务器轮询 ====================
+void fetchTodos() {
+    if (WiFi.status() != WL_CONNECTED) {
+        Serial.println("[云服务] WiFi未连接，跳过轮询");
+        return;
+    }
+
+    Serial.println("[云服务] 正在获取: " + String(SERVER_URL) + "/api/todos");
+
+    // 使用WiFiClient直接发送HTTP请求，避免HTTPClient库的问题
+    WiFiClient client;
+    const int port = 80;
+    
+    // 提取服务器地址（去掉http://前缀）
+    String host = String(SERVER_URL);
+    host.replace("http://", "");
+    
+    Serial.print("[云服务] 连接到: "); Serial.println(host);
+    
+    if (!client.connect(host.c_str(), port)) {
+        Serial.println("[云服务] 连接失败: connection refused");
+        return;
+    }
+
+    // 发送HTTP GET请求
+    client.println("GET /api/todos HTTP/1.1");
+    client.println("Host: " + host);
+    client.println("Connection: close");
+    client.println();
+    client.flush();
+
+    // 等待响应
+    unsigned long timeout = millis();
+    while (!client.available() && millis() - timeout < 10000) {
+        delay(10);
+    }
+
+    if (!client.available()) {
+        Serial.println("[云服务] 超时: 服务器无响应");
+        client.stop();
+        return;
+    }
+
+    // 读取响应
+    String payload = "";
+    while (client.available()) {
+        payload += client.readStringUntil('\n');
+    }
+    client.stop();
+
+    // 解析HTTP状态码
+    int httpCode = payload.substring(9, 12).toInt();
+    Serial.print("[云服务] HTTP码: "); Serial.println(httpCode);
+
+    if (httpCode == 200) {
+        // 提取JSON数据（跳过HTTP头）
+        int jsonStart = payload.indexOf("{");
+        int jsonEnd = payload.lastIndexOf("}") + 1;
+        if (jsonStart >= 0 && jsonEnd > jsonStart) {
+            String json = payload.substring(jsonStart, jsonEnd);
+            Serial.println("[云服务] 获取待办成功");
+            Serial.println("[云服务] 响应: " + json);
+
+            // 解析版本号（数字类型，使用jsonExtractInt）
+            int version = jsonExtractInt(json, "version");
+            Serial.print("[云服务] 当前版本: "); Serial.print(lastVersion); 
+            Serial.print(", 服务器版本: "); Serial.println(version);
+            
+            // 只在版本变化时更新墨水屏
+            if (version != lastVersion) {
+                Serial.println("[云服务] 版本变化，更新墨水屏");
+                lastVersion = version;
+                g_todoDate = jsonExtractString(json, "date");
+
+                // 解析 todos 数组
+                g_todoCount = 0;
+                int arrStart = json.indexOf("[", json.indexOf("\"todos\":"));
+                int arrEnd   = json.lastIndexOf("]");
+                if (arrStart > 0 && arrEnd > arrStart) {
+                    String arr = json.substring(arrStart + 1, arrEnd);
+                    int pos = 0;
+                    while (pos < arr.length() && g_todoCount < 5) {
+                        int itemStart = arr.indexOf("\"", pos);
+                        if (itemStart < 0) break;
+                        int itemEnd = arr.indexOf("\"", itemStart + 1);
+                        if (itemEnd < 0) break;
+                        g_todoItems[g_todoCount++] = arr.substring(itemStart + 1, itemEnd);
+                        pos = itemEnd + 1;
+                    }
+                }
+
+                Serial.println("=== 新待办数据 (v" + String(version) + ") ===");
+                Serial.println("日期: " + g_todoDate);
+                for (int i = 0; i < g_todoCount; i++) {
+                    Serial.println(String(i+1) + ". " + g_todoItems[i]);
+                }
+
+                g_hasNewTodos = true;
+            } else {
+                Serial.println("[云服务] 版本未变化，跳过更新");
+            }
+        } else {
+            Serial.println("[云服务] 响应格式错误");
+        }
+    } else {
+        Serial.print("[云服务] 获取待办失败，HTTP码: ");
+        Serial.println(httpCode);
+    }
+}
+
+void uploadStatus() {
+    if (WiFi.status() != WL_CONNECTED) {
+        return;
+    }
+
+    HTTPClient http;
+    String url = String(SERVER_URL) + "/api/upload";
+    String json = "{\"battery\": 85, \"ip\": \"" + WiFi.localIP().toString() + "\"}";
+    
+    Serial.println("[云服务] 上传状态: " + url);
+    
+    http.begin(url);
+    http.addHeader("Content-Type", "application/json");
+    
+    int httpCode = http.POST(json);
+    
+    if (httpCode == HTTP_CODE_OK) {
+        Serial.println("[云服务] 状态上传成功");
+    } else {
+        Serial.print("[云服务] 状态上传失败，HTTP码: ");
+        Serial.println(httpCode);
+    }
+    
+    http.end();
 }
 
 // ==================== 保留的测试函数 ====================
@@ -266,6 +437,8 @@ void setup() {
         display.setCursor(70, 160);
         display.print("Starting WiFi...");
     } while (display.nextPage());
+    // 全刷后 0x26 被写满 0xFF，同步当前帧为"上一帧"，保证后续 IP 画面局刷无残影
+    display.writeCurrentToPrevious();
 
     // ---- WiFi 连接 ----
     Serial.println("\n==============================");
@@ -381,8 +554,17 @@ void loop() {
     // ---- 必须高频调用，处理 HTTP 请求 ----
     server.handleClient();
 
+    // ---- 定时轮询云服务器 ----
+    if (millis() - lastPollTime >= POLL_INTERVAL) {
+        lastPollTime = millis();
+        fetchTodos();
+        delay(500); // 添加延迟，确保第一个请求完全释放
+        uploadStatus();
+    }
+
     // ---- 检测新待办 → 渲染到墨水屏 ----
     if (g_hasNewTodos) {
+        Serial.println("[渲染] 检测到新待办，开始刷新墨水屏");
         g_hasNewTodos = false;
         renderTodoScreen();
     }

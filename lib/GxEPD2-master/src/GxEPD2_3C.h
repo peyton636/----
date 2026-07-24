@@ -286,6 +286,14 @@ class GxEPD2_3C : public GxEPD2_GFX_BASE_CLASS
       epd2.writeImagePartToPrevious(_black_buffer, x, y, GxEPD2_Type::WIDTH, _page_height, x, y, w, h);
     }
 
+    // 将当前帧缓冲写入"上一帧"RAM(0x26)，不触发刷新。
+    // 用途：全刷(写满 0xFF 到 0x26)之后，把刚画好的当前帧同步为下次局刷的差分基准，
+    // 否则下一次 displayWindowBW 会以"全白"为上一帧，导致旧文字残留(字体重叠)。
+    void writeCurrentToPrevious()
+    {
+      epd2.writeImageToPrevious(_black_buffer, 0, 0, GxEPD2_Type::WIDTH, _page_height);
+    }
+
     void setFullWindow()
     {
       _using_partial_mode = false;
