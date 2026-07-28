@@ -3,493 +3,1178 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>今日待办 - 墨水屏控制器</title>
+<title>墨水屏控制台</title>
 <style>
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+/* ===== 全局 ===== */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --bg:#f5f5f5; --card:#fff; --ink:#111; --txt:#1a1a1a; --mute:#999;
+  --line:#e8e8e8; --soft:#fafafa; --hover:#f0f0f0;
+  --ok:#16a34a; --err:#dc2626; --warn:#f59e0b; --blue:#2563eb;
+  --radius:10px; --radius-sm:6px;
+  --font:'DengXian','Microsoft YaHei','Segoe UI',-apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;
+  --font-mono:'Cascadia Code','JetBrains Mono','Fira Code','Consolas',monospace;
 }
 
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  background-color: #f4f4f5;
-  color: #18181b;
-  padding: 2rem 1rem;
-  max-width: 520px;
-  margin: 0 auto;
+html{font-size:16px}
+body{
+  font-family:var(--font); background:var(--bg); color:var(--txt);
+  max-width:760px; margin:0 auto; padding:1.25rem 1rem;
+  line-height:1.6; -webkit-font-smoothing:antialiased;
 }
 
-h1 {
-  font-size: 20px;
-  font-weight: 600;
-  margin-bottom: 0.25rem;
-  color: #09090b;
+/* ===== 头部 ===== */
+header{margin-bottom:1.5rem}
+h1{font-size:1.5rem; font-weight:700; color:var(--ink); letter-spacing:-.02em}
+h1 span{font-weight:400; color:var(--mute); font-size:1rem; margin-left:.5rem}
+.head-row{display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap}
+.status-pill{
+  display:flex; align-items:center; gap:6px; font-size:.75rem; color:var(--mute);
+  background:var(--card); border:1px solid var(--line); border-radius:99px;
+  padding:4px 12px; line-height:1.4;
 }
+.status-pill .dot{width:7px; height:7px; border-radius:50%; background:var(--ok); flex-shrink:0}
+.status-pill.off .dot{background:var(--err)}
+.status-pill .tx{max-width:120px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 
-.sub {
-  font-size: 13px;
-  color: #71717a;
-  margin-bottom: 1.5rem;
+/* ===== 标签导航 ===== */
+nav.tabs{
+  display:flex; gap:2px; overflow-x:auto;
+  background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+  padding:4px; margin-bottom:0; position:sticky; top:0; z-index:10;
+  box-shadow:0 1px 4px rgba(0,0,0,.04);
+  scrollbar-width:none;
 }
-
-.card {
-  background: #ffffff;
-  border: 1px solid #e4e4e7;
-  border-radius: 12px;
-  padding: 1.25rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+nav.tabs::-webkit-scrollbar{display:none}
+.tab{
+  flex:0 0 auto; padding:8px 16px; font-size:.8125rem; font-weight:500;
+  color:var(--mute); background:none; border:none; border-radius:7px;
+  cursor:pointer; white-space:nowrap; transition:.2s; letter-spacing:.01em; font-family:var(--font);
 }
+.tab:hover{background:var(--hover); color:var(--txt)}
+.tab.active{background:var(--ink); color:#fff; font-weight:600}
 
-.label {
-  font-size: 12px;
-  font-weight: 500;
-  color: #71717a;
-  margin-bottom: 6px;
-  display: block;
+/* ===== 面板 ===== */
+.panel{
+  background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+  padding:1.5rem; margin-top:.75rem; display:none;
+  box-shadow:0 1px 3px rgba(0,0,0,.03);
 }
+.panel.active{display:block}
+.panel-head{font-size:.9375rem; font-weight:600; margin-bottom:1rem; color:var(--ink)}
+.panel-head .sub{font-weight:400; font-size:.75rem; color:var(--mute); display:block; margin-top:2px}
 
-.item-row {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 8px;
-  align-items: center;
+.label{display:block; font-size:.6875rem; font-weight:600; color:var(--mute); margin-bottom:4px; letter-spacing:.03em; text-transform:uppercase}
+
+input,select,textarea{
+  width:100%; height:38px; border:1px solid var(--line); border-radius:var(--radius-sm);
+  padding:0 10px; font-size:.875rem; background:var(--soft); color:var(--txt);
+  outline:none; transition:.15s; font-family:var(--font);
 }
+textarea{height:auto;padding:10px;line-height:1.6;resize:vertical}
+input:focus,select:focus,textarea:focus{border-color:var(--ink);background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.04)}
+input::placeholder,textarea::placeholder{color:#bbb}
 
-.item-row input {
-  flex: 1;
-  height: 38px;
-  border: 1px solid #e4e4e7;
-  border-radius: 6px;
-  padding: 0 10px;
-  font-size: 14px;
-  background: #fafafa;
-  color: #18181b;
-  outline: none;
-  transition: border-color 0.15s, background-color 0.15s;
+.row{display:flex;gap:.5rem;margin-bottom:.5rem;align-items:center}
+.col{display:flex;flex-direction:column;gap:.5rem;margin-bottom:.5rem}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+@media(max-width:520px){.grid2{grid-template-columns:1fr}}
+
+/* ===== 按钮 ===== */
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:4px;
+  height:38px; padding:0 16px; border:none; border-radius:var(--radius-sm);
+  font-size:.8125rem; font-weight:500; cursor:pointer; transition:.2s;
+  font-family:var(--font); letter-spacing:.01em; white-space:nowrap;
 }
+.btn:disabled{opacity:.35;pointer-events:none}
+.btn-primary{background:var(--ink);color:#fff;width:100%;margin-top:1rem}
+.btn-primary:hover{background:#2a2a2a}
+.btn-outline{background:#fff;border:1px solid var(--line);color:var(--txt)}
+.btn-outline:hover{background:var(--hover)}
+.btn-sm{height:32px;padding:0 12px;font-size:.75rem}
+.btn-xs{height:28px;width:28px;padding:0;font-size:.75rem;border:1px solid var(--line);background:#fff;color:var(--mute)}
+.btn-xs:hover{background:var(--hover);color:var(--txt)}
+.btn-danger{color:var(--err)}.btn-danger:hover{background:#fef2f2}
 
-.item-row input:focus {
-  border-color: #18181b;
-  background: #ffffff;
+.btn-group{display:flex;gap:0;border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden}
+.btn-group .btn{border-radius:0;border-right:1px solid var(--line);flex:1;height:34px;font-size:.75rem;background:#fff;color:var(--txt)}
+.btn-group .btn:last-child{border-right:none}
+.btn-group .btn:hover{background:var(--hover)}
+.btn-group .btn.active{background:var(--ink);color:#fff}
+
+.add-btn{width:100%;height:36px;border:1px dashed #d4d4d8;border-radius:var(--radius-sm);background:none;cursor:pointer;font-size:.8125rem;color:var(--mute);font-family:var(--font);transition:.15s}
+.add-btn:hover{background:var(--hover);color:var(--txt);border-color:#a1a1aa}
+
+/* ===== 待办 ===== */
+.item-row{display:flex;gap:.5rem;margin-bottom:.5rem;align-items:center}
+.item-row input{flex:1}
+.item-row .btn-xs{flex-shrink:0}
+
+.preview-box{background:var(--soft);border:1px solid var(--line);border-radius:var(--radius-sm);padding:1rem;margin-top:.75rem;display:none}
+.preview-box .pv-date{font-size:.9375rem;font-weight:600;margin-bottom:.5rem}
+.preview-box .pv-item{font-size:.8125rem;color:var(--txt);padding:2px 0;display:flex;gap:6px}
+.preview-box .pv-item::before{content:"—";color:#ccc;flex-shrink:0}
+
+/* ===== 计时器（大数字风格） ===== */
+.timer-display{
+  text-align:center; padding:1.5rem 1rem; margin:1rem 0;
+  background:var(--soft); border:1px solid var(--line); border-radius:var(--radius);
+  position:relative; overflow:hidden;
 }
-
-.item-row input::placeholder {
-  color: #a1a1aa;
+.timer-digits{
+  font-family:var(--font-mono); font-size:4.5rem; font-weight:300; line-height:1;
+  color:var(--ink); letter-spacing:-.03em; transition:color .3s;
 }
+.timer-digits.warning{color:var(--err);animation:pulse .6s ease-in-out infinite alternate}
+.timer-digits.done{color:var(--err)}
+@keyframes pulse{0%{opacity:1}100%{opacity:.4}}
+.timer-mode{font-size:.6875rem;color:var(--mute);margin-bottom:.75rem;letter-spacing:.05em;text-transform:uppercase}
 
-.del-btn {
-  width: 32px;
-  height: 32px;
-  border: none;
-  background: none;
-  cursor: pointer;
-  color: #a1a1aa;
-  font-size: 16px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: background 0.15s, color 0.15s;
+.timer-presets{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem}
+.timer-presets .btn{flex:1;min-width:48px}
+
+.timer-controls{display:flex;gap:.5rem;justify-content:center;margin-top:.75rem}
+.timer-controls .btn{width:52px;height:52px;border-radius:50%;font-size:1.25rem;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.timer-controls .btn:hover{background:var(--hover)}
+.timer-controls .btn.primary{background:var(--ink);color:#fff;width:64px;height:64px;font-size:1.5rem;border:none}
+.timer-controls .btn.primary:hover{transform:scale(1.05)}
+
+/* ===== 日历 ===== */
+.cal-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:.75rem}
+.cal-nav .btn{width:32px;height:32px;font-size:1rem}
+.cal-title{font-size:1.125rem;font-weight:600;color:var(--ink)}
+.cal-grid{width:100%}
+.cal-weekday{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:.6875rem;font-weight:600;color:var(--mute);margin-bottom:4px}
+.cal-weekday span{padding:4px 0}
+.cal-days{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.cal-cell{
+  aspect-ratio:1; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; border-radius:var(--radius-sm); cursor:pointer;
+  font-size:.8125rem; position:relative; transition:.15s;
+  border:1px solid transparent;
 }
+.cal-cell:hover{background:var(--hover)}
+.cal-cell.today{background:var(--ink);color:#fff;font-weight:600}
+.cal-cell.today .lunar{color:rgba(255,255,255,.6)}
+.cal-cell.empty{cursor:default}
+.cal-cell.weekend{color:var(--blue)}
+.cal-cell.today.weekend{color:#fff}
+.cal-cell.holiday{color:var(--err)}
+.cal-cell.today.holiday{color:#fff}
+.cal-cell .lunar{font-size:.55rem;line-height:1;margin-top:1px;color:var(--mute)}
+.cal-cell.other-month{opacity:.35}
+.cal-legend{display:flex;gap:1rem;justify-content:center;margin-top:.75rem;font-size:.6875rem;color:var(--mute)}
+.cal-legend span{display:flex;align-items:center;gap:4px}
+.cal-legend .dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.cal-legend .dot.work{background:var(--ink)}
+.cal-legend .dot.rest{background:var(--blue)}
+.cal-legend .dot.fest{background:var(--err)}
 
-.del-btn:hover {
-  background: #fee2e2;
-  color: #ef4444;
-}
+/* ===== 天气结果 ===== */
+.result-box{background:var(--soft);border:1px solid var(--line);border-radius:var(--radius-sm);padding:1rem;margin-top:.75rem;display:none}
+.result-box .tit{font-size:.6875rem;color:var(--mute);margin-bottom:4px;letter-spacing:.03em;text-transform:uppercase}
+.result-box .val{font-size:.875rem;color:var(--txt);white-space:pre-wrap;line-height:1.6}
 
-.add-btn {
-  width: 100%;
-  height: 38px;
-  border: 1px dashed #d4d4d8;
-  border-radius: 6px;
-  background: none;
-  cursor: pointer;
-  font-size: 13px;
-  color: #52525b;
-  margin-top: 4px;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
-}
+/* ===== 文件选择 ===== */
+.file-zone{display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px dashed var(--line);border-radius:var(--radius-sm);padding:1.5rem 1rem;color:var(--mute);cursor:pointer;background:var(--soft);transition:.2s}
+.file-zone:hover{background:var(--hover);border-color:#aaa;color:var(--txt)}
+.file-zone input{display:none}
+.file-zone .fz-icon{font-size:1.5rem;margin-bottom:4px}
+.file-zone .fz-name{font-size:.75rem;word-break:break-all;text-align:center;margin-top:4px;color:var(--txt)}
+.file-info{font-size:.75rem;color:var(--mute);margin-top:6px;display:none}
 
-.add-btn:hover {
-  background: #f4f4f5;
-  color: #18181b;
-  border-color: #a1a1aa;
-}
+/* ===== 消息/状态 ===== */
+.msg{font-size:.8125rem;text-align:center;margin-top:.75rem;min-height:1.4em;color:var(--mute)}
+.msg.ok{color:var(--ok)}.msg.err{color:var(--err)}
+.msg small{display:block;font-size:.6875rem;color:var(--mute)}
 
-.divider {
-  border: none;
-  border-top: 1px solid #f4f4f5;
-  margin: 1.25rem 0;
-}
+/* ===== 开关 ===== */
+.toggle{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.toggle:last-child{border-bottom:none}
+.toggle .tl{font-size:.8125rem;color:var(--txt)}
+.toggle .tl em{display:block;font-size:.6875rem;color:var(--mute);font-style:normal;margin-top:1px}
+.switch{position:relative;width:40px;height:22px;flex-shrink:0}
+.switch input{opacity:0;width:0;height:0}
+.switch .slider{position:absolute;inset:0;background:#d4d4d8;border-radius:22px;cursor:pointer;transition:.2s}
+.switch .slider::before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.switch input:checked+.slider{background:var(--ink)}
+.switch input:checked+.slider::before{transform:translateX(18px)}
 
-.date-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 1.25rem;
-}
+/* ===== AI 聊天 ===== */
+.chat-box{max-height:280px;overflow-y:auto;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--soft);padding:.75rem;margin-bottom:.5rem}
+.chat-msg{padding:7px 12px;margin-bottom:6px;border-radius:12px;font-size:.8125rem;line-height:1.5;max-width:88%}
+.chat-msg.user{background:var(--ink);color:#fff;margin-left:auto;border-bottom-right-radius:4px}
+.chat-msg.ai{background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}
 
-.date-row input[type=date] {
-  flex: 1;
-  height: 38px;
-  border: 1px solid #e4e4e7;
-  border-radius: 6px;
-  padding: 0 10px;
-  font-size: 13px;
-  background: #fafafa;
-  color: #18181b;
-  outline: none;
-}
+/* ===== 历史列表 ===== */
+.hist-list{max-height:220px;overflow-y:auto;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--soft)}
+.hist-item{padding:8px 10px;border-bottom:1px solid var(--line);font-size:.75rem}
+.hist-item:last-child{border-bottom:none}
+.hist-item .ht{font-weight:600;color:var(--ink)}
+.hist-item .hm{color:var(--mute);margin-top:2px}
 
-.date-row input[type=date]:focus {
-  border-color: #18181b;
-  background: #ffffff;
-}
+/* ===== 分隔线 ===== */
+hr{height:1px;background:var(--line);border:none;margin:1.25rem 0}
 
-.btn-today {
-  height: 38px;
-  padding: 0 14px;
-  border: 1px solid #e4e4e7;
-  border-radius: 6px;
-  background: #fafafa;
-  color: #3f3f46;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.btn-today:hover {
-  background: #f4f4f5;
-}
-
-.send-btn {
-  width: 100%;
-  height: 42px;
-  background: #18181b;
-  color: #ffffff;
-  border: none;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  margin-top: 1.25rem;
-  transition: background 0.15s, opacity 0.15s;
-}
-
-.send-btn:hover {
-  background: #27272a;
-}
-
-.send-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.status {
-  font-size: 13px;
-  text-align: center;
-  margin-top: 12px;
-  min-height: 18px;
-  color: #71717a;
-}
-
-.status.ok {
-  color: #16a34a;
-  font-weight: 500;
-}
-
-.status.err {
-  color: #dc2626;
-  font-weight: 500;
-}
-
-.preview-card {
-  background: #fafafa;
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
-  padding: 1rem;
-  margin-top: 1rem;
-}
-
-.preview-title {
-  font-size: 11px;
-  color: #a1a1aa;
-  margin-bottom: 8px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  font-weight: 600;
-}
-
-.preview-date {
-  font-size: 14px;
-  font-weight: 600;
-  color: #18181b;
-  margin-bottom: 8px;
-}
-
-.preview-item {
-  font-size: 13px;
-  color: #3f3f46;
-  padding: 3px 0;
-  display: flex;
-  gap: 6px;
-  align-items: flex-start;
-}
-
-.preview-item::before {
-  content: "•";
-  color: #a1a1aa;
-  flex-shrink: 0;
-}
-
-.status-card {
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  border-radius: 8px;
-  padding: 0.75rem;
-  margin-top: 1rem;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.status-card.offline {
-  background: #fef2f2;
-  border-color: #fecaca;
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #16a34a;
-  flex-shrink: 0;
-}
-
-.status-card.offline .status-dot {
-  background: #dc2626;
-}
-
-.status-info {
-  font-size: 12px;
-  color: #3f3f46;
-  flex: 1;
-}
-
-.status-info span {
-  display: block;
-  margin-bottom: 2px;
-}
-
-.status-info .label {
-  color: #71717a;
-  font-size: 11px;
-}
-
-.refresh-btn {
-  width: 28px;
-  height: 28px;
-  border: 1px solid #e4e4e7;
-  border-radius: 6px;
-  background: #fff;
-  cursor: pointer;
-  font-size: 12px;
-  color: #52525b;
-  flex-shrink: 0;
-  transition: background 0.15s;
-}
-
-.refresh-btn:hover {
-  background: #f4f4f5;
-}
-
-.refresh-btn:active {
-  transform: rotate(180deg);
-  transition: transform 0.3s;
+/* ===== 响应式 ===== */
+@media(max-width:480px){
+  .timer-digits{font-size:3.2rem}
+  .cal-cell{font-size:.7rem}
+  .cal-cell .lunar{font-size:.47rem}
+  .panel{padding:1rem}
 }
 </style>
 </head>
 <body>
 
-<h1>今日待办</h1>
-<p class="sub">填写后发送到墨水屏显示</p>
-
-<div class="card">
-  <span class="label">日期</span>
-  <div class="date-row">
-    <input type="date" id="todo-date" onchange="updatePreview()">
-    <button class="btn-today" onclick="setToday()">今天</button>
+<header>
+  <div class="head-row">
+    <h1>墨水屏控制台<span>epaper console</span></h1>
+    <div class="status-pill off" id="status-pill">
+      <div class="dot"></div>
+      <span class="tx" id="status-tx">离线</span>
+      <button class="btn btn-xs" onclick="checkStatus()" style="border:none;margin-left:4px" title="刷新">↻</button>
+    </div>
   </div>
+</header>
 
-  <span class="label">待办事项（最多5条）</span>
+<nav class="tabs" id="tabs">
+  <button class="tab active" data-tab="todo">待办</button>
+  <button class="tab" data-tab="timer">计时器</button>
+  <button class="tab" data-tab="calendar">日历</button>
+  <button class="tab" data-tab="novel">小说</button>
+  <button class="tab" data-tab="comic">漫画</button>
+  <button class="tab" data-tab="word">单词</button>
+  <button class="tab" data-tab="weather">天气</button>
+  <button class="tab" data-tab="ai">AI 助手</button>
+  <button class="tab" data-tab="quote">句子</button>
+  <button class="tab" data-tab="device">设备</button>
+</nav>
+
+<!-- ============ 待办 ============ -->
+<div class="panel active" id="panel-todo">
+  <div class="panel-head">今日待办<span class="sub">在墨水屏上显示当天的任务清单</span></div>
+  <div class="label">日期</div>
+  <div class="row">
+    <input type="date" id="todo-date" onchange="updatePreview()">
+    <button class="btn btn-outline btn-sm" onclick="setToday()" style="flex-shrink:0">今天</button>
+  </div>
+  <div class="label" style="margin-top:.75rem">待办事项（最多 5 条）</div>
   <div id="items-wrap"></div>
-  <button class="add-btn" onclick="addItem()" id="add-btn">＋ 添加一条</button>
-
-  <hr class="divider">
-
-  <div class="preview-card" id="preview" style="display:none">
-    <div class="preview-title">预览效果</div>
-    <div class="preview-date" id="pv-date"></div>
+  <button class="add-btn" onclick="addItem()" id="add-btn">+ 添加一条</button>
+  <div class="preview-box" id="preview">
+    <div class="label">预览</div>
+    <div class="pv-date" id="pv-date"></div>
     <div id="pv-items"></div>
   </div>
+  <button class="btn btn-primary" id="todo-send" onclick="sendTodo()">发送到墨水屏</button>
+  <div class="msg" id="todo-msg"></div>
+</div>
 
-  <button class="send-btn" id="send-btn" onclick="sendToESP32()">发送到墨水屏</button>
-  <div class="status" id="status"></div>
+<!-- ============ 计时器 ============ -->
+<div class="panel" id="panel-timer">
+  <div class="panel-head">计时器<span class="sub">可运行的大数字正/倒计时</span></div>
 
-  <div class="status-card" id="esp32-status" style="display:none">
-    <div class="status-dot"></div>
-    <div class="status-info">
-      <span class="label">设备状态</span>
-      <span id="esp-status-text">离线</span>
-      <span id="esp-status-detail" style="display:none"></span>
+  <div class="timer-mode" id="timer-mode-tag">倒计时</div>
+  <div class="timer-display">
+    <div class="timer-digits" id="timer-digits">25:00</div>
+  </div>
+
+  <div class="timer-presets" id="timer-presets">
+    <button class="btn btn-outline btn-sm active" data-sec="300">5 分</button>
+    <button class="btn btn-outline btn-sm" data-sec="900">15 分</button>
+    <button class="btn btn-outline btn-sm" data-sec="1500">25 分</button>
+    <button class="btn btn-outline btn-sm" data-sec="1800">30 分</button>
+    <button class="btn btn-outline btn-sm" data-sec="3600">60 分</button>
+    <button class="btn btn-outline btn-sm" data-sec="-1">正计时</button>
+  </div>
+
+  <div class="label" style="margin-top:.5rem">自定义（秒）</div>
+  <div class="row">
+    <input type="number" id="timer-custom" value="1500" min="1" max="86400" placeholder="输入秒数">
+    <button class="btn btn-outline btn-sm" onclick="setCustomTimer()">自定义</button>
+  </div>
+
+  <div class="timer-controls">
+    <button class="btn" onclick="timerCtrl('reset')" title="重置">↺</button>
+    <button class="btn primary" id="timer-play" onclick="timerCtrl('start')" title="开始">▶</button>
+    <button class="btn" onclick="timerCtrl('pause')" title="暂停">⏸</button>
+  </div>
+
+  <hr>
+  <div class="panel-head" style="margin-bottom:.5rem">计时模式<span class="sub">控制墨水屏的时钟显示</span></div>
+  <select id="timer-esp-mode">
+    <option value="count_up">正计时</option>
+    <option value="count_down">倒计时</option>
+    <option value="clock">仅显示时间</option>
+  </select>
+  <button class="btn btn-primary" onclick="sendTimerConfig()">保存并推送</button>
+  <div class="msg" id="timer-msg"></div>
+</div>
+
+<!-- ============ 日历 ============ -->
+<div class="panel" id="panel-calendar">
+  <div class="panel-head">日历<span class="sub">含农历、节假日、工作日颜色标注</span></div>
+
+  <div class="cal-nav">
+    <button class="btn btn-outline btn-sm" onclick="calPrevMonth()">◀</button>
+    <div class="cal-title" id="cal-title"></div>
+    <button class="btn btn-outline btn-sm" onclick="calNextMonth()">▶</button>
+  </div>
+
+  <div class="cal-grid">
+    <div class="cal-weekday"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+    <div class="cal-days" id="cal-days"></div>
+  </div>
+
+  <div class="cal-legend">
+    <span><span class="dot work"></span> 工作日</span>
+    <span><span class="dot rest"></span> 周末</span>
+    <span><span class="dot fest"></span> 节日/假日</span>
+  </div>
+
+  <hr>
+  <div class="panel-head" style="margin-bottom:.75rem">日历设置<span class="sub">推送到墨水屏</span></div>
+  <div class="toggle"><div class="tl">显示农历<em>公历下方显示农历日期</em></div><label class="switch"><input type="checkbox" id="cal-lunar" checked><span class="slider"></span></label></div>
+  <div class="toggle"><div class="tl">显示节日<em>自动标注春节/国庆等</em></div><label class="switch"><input type="checkbox" id="cal-holiday" checked><span class="slider"></span></label></div>
+  <div class="toggle"><div class="tl">区分工作日/非工作日<em>工作日黑色，非工作日蓝色</em></div><label class="switch"><input type="checkbox" id="cal-workday" checked><span class="slider"></span></label></div>
+
+  <div class="label" style="margin-top:1rem">添加重要日期</div>
+  <div class="row">
+    <input type="date" id="cal-date">
+    <select id="cal-kind" style="width:auto;flex:1">
+      <option value="birthday">生日（红）</option>
+      <option value="important">重要日期</option>
+      <option value="anniversary">纪念日</option>
+    </select>
+  </div>
+  <input type="text" id="cal-title" placeholder="标题（如：妈妈生日）" style="margin-bottom:.5rem">
+  <button class="btn btn-outline btn-sm" onclick="sendCalendarEvent()" style="width:100%">添加事件</button>
+
+  <button class="btn btn-primary" onclick="sendCalendarConfig()">保存日历设置</button>
+  <div class="msg" id="cal-msg"></div>
+</div>
+
+<!-- ============ 小说 ============ -->
+<div class="panel" id="panel-novel">
+  <div class="panel-head">小说阅读<span class="sub">上传 TXT 文件，自动识别章节</span></div>
+  <div class="label">书名</div>
+  <input type="text" id="novel-title" placeholder="书名（留空则用文件名）">
+  <div class="label" style="margin-top:.75rem">TXT 文件</div>
+  <label class="file-zone" for="novel-file">
+    <span class="fz-icon">📄</span>
+    <span>点击选择 .txt 小说文件</span>
+    <input type="file" id="novel-file" accept=".txt,.text">
+    <div class="fz-name" id="novel-file-name">未选择</div>
+  </label>
+  <div class="file-info" id="novel-info"></div>
+
+  <div class="grid2" style="margin-top:.75rem">
+    <div><div class="label">字体大小</div><select id="novel-font"><option value="14">14 小</option><option value="18" selected>18 中</option><option value="24">24 大</option><option value="32">32 特大</option></select></div>
+    <div><div class="label">翻页</div><select id="novel-page"><option value="manual" selected>手动</option><option value="auto">自动</option></select></div>
+  </div>
+  <div id="novel-interval-wrap" style="display:none;margin-top:.5rem">
+    <div class="label">自动翻页间隔（秒）</div>
+    <input type="number" id="novel-interval" value="15" min="3">
+  </div>
+
+  <div class="row" style="margin-top:.75rem">
+    <button class="btn btn-outline btn-sm" style="flex:1" onclick="novelCmd('prev')">◀ 上一页</button>
+    <button class="btn btn-outline btn-sm" style="flex:1" onclick="novelCmd('next')">下一页 ▶</button>
+    <button class="btn btn-outline btn-sm" style="flex:1" onclick="novelCmd('toc')">目录</button>
+  </div>
+
+  <button class="btn btn-primary" id="novel-send" onclick="sendNovel()">上传小说</button>
+  <div class="msg" id="novel-msg"></div>
+</div>
+
+<!-- ============ 漫画 ============ -->
+<div class="panel" id="panel-comic">
+  <div class="panel-head">漫画阅读<span class="sub">上传图片，墨水屏逐页显示</span></div>
+  <div class="label">标题</div>
+  <input type="text" id="comic-title" placeholder="漫画标题">
+  <div class="label" style="margin-top:.75rem">图片（多选）</div>
+  <label class="file-zone" for="comic-files">
+    <span class="fz-icon">🖼️</span>
+    <span>点击选择漫画图片</span>
+    <input type="file" id="comic-files" accept="image/*" multiple>
+    <div class="fz-name" id="comic-file-name">未选择</div>
+  </label>
+  <div class="row" style="margin-top:.75rem">
+    <button class="btn btn-outline btn-sm" style="flex:1" onclick="comicCmd('prev')">◀ 上一页</button>
+    <button class="btn btn-outline btn-sm" style="flex:1" onclick="comicCmd('next')">下一页 ▶</button>
+  </div>
+  <button class="btn btn-primary" onclick="sendComic()">上传漫画</button>
+  <div class="msg" id="comic-msg"></div>
+</div>
+
+<!-- ============ 单词 ============ -->
+<div class="panel" id="panel-word">
+  <div class="panel-head">英语单词<span class="sub">上传词库或选择内置词书</span></div>
+  <div class="label">词书</div>
+  <select id="word-book">
+    <option value="cet4">大学英语四级</option>
+    <option value="cet6">大学英语六级</option>
+    <option value="zhongkao">中考词汇</option>
+    <option value="gaokao">高考词汇</option>
+    <option value="custom">自定义词库</option>
+  </select>
+  <div class="label" style="margin-top:.5rem">每日背诵数量</div>
+  <input type="number" id="word-per-day" value="20" min="1" max="200">
+  <hr>
+  <div class="label">自定义词库文件（.txt / .csv，每行：单词,释义）</div>
+  <label class="file-zone" for="word-file">
+    <span class="fz-icon">📋</span>
+    <span>点击选择词库文件</span>
+    <input type="file" id="word-file" accept=".txt,.csv,.text">
+    <div class="fz-name" id="word-file-name">未选择</div>
+  </label>
+  <div class="file-info" id="word-info"></div>
+  <button class="btn btn-primary" id="word-send" onclick="sendWord()">保存并开始背诵</button>
+  <div class="msg" id="word-msg"></div>
+</div>
+
+<!-- ============ 天气 ============ -->
+<div class="panel" id="panel-weather">
+  <div class="panel-head">每日天气<span class="sub">输入城市，自动抓取天气预报推送到墨水屏</span></div>
+  <div class="label">城市（拼音或中文）</div>
+  <div class="row">
+    <input type="text" id="weather-city" placeholder="例如：Hangzhou / 杭州">
+    <button class="btn btn-outline btn-sm" style="flex-shrink:0" id="weather-send" onclick="fetchWeather()">抓取天气</button>
+  </div>
+  <div class="result-box" id="weather-result">
+    <div class="tit">抓取结果</div>
+    <div class="val" id="weather-display"></div>
+  </div>
+  <div class="msg" id="weather-msg"></div>
+</div>
+
+<!-- ============ AI 助手 ============ -->
+<div class="panel" id="panel-ai">
+  <div class="panel-head">AI 助手<span class="sub">大模型对话 / 语音交互</span></div>
+  <div class="toggle"><div class="tl">启用语音输入<em>需浏览器麦克风权限</em></div><label class="switch"><input type="checkbox" id="ai-voice"><span class="slider"></span></label></div>
+  <div class="toggle"><div class="tl">自动对话<em>AI 主动发起</em></div><label class="switch"><input type="checkbox" id="ai-auto"><span class="slider"></span></label></div>
+  
+  <div style="background:var(--soft);padding:.75rem;border-radius:var(--radius-sm);margin:.75rem 0;border:1px solid var(--line)">
+    <div class="label" style="margin-bottom:.5rem;font-weight:600">🔧 模型配置</div>
+    
+    <div class="label" style="margin-bottom:.25rem">快速预设（内置模板）</div>
+    <select id="ai-preset" style="margin-bottom:.5rem" onchange="setAiPreset(this.value)">
+      <option value="">-- 选择预设自动填充 --</option>
+      <option value="qwen">通义千问（阿里 DashScope）</option>
+      <option value="qwen-plus">通义千问 Plus（阿里）</option>
+      <option value="doubao">豆包（字节 ByteDance）</option>
+      <option value="doubao-seed">豆包 Seed（字节）</option>
+      <option value="gpt35">GPT-3.5（OpenAI）</option>
+      <option value="gpt4">GPT-4（OpenAI）</option>
+      <option value="moonshot">Kimi（月之暗面）</option>
+      <option value="deepseek">DeepSeek（深度求索）</option>
+      <option value="wenxinyiyan">文心一言（百度）</option>
+      <option value="claude">Claude（Anthropic）</option>
+      <option value="gemini">Gemini（Google）</option>
+      <option value="ollama">Ollama（本地模型）</option>
+      <option value="custom">自定义（手动填写）</option>
+    </select>
+    
+    <div class="label" style="margin-bottom:.25rem">配置名称（给这个模型起个名字）</div>
+    <input type="text" id="ai-config-name" placeholder="例如：我的豆包 Seed" style="margin-bottom:.5rem">
+    
+    <div class="label" style="margin-bottom:.25rem">API 地址</div>
+    <input type="text" id="ai-api-url" placeholder="https://ark.cn-beijing.volces.com/api/v3/chat/completions" style="margin-bottom:.5rem;font-size:.8rem">
+    
+    <div class="label" style="margin-bottom:.25rem">模型 ID</div>
+    <input type="text" id="ai-model-id" placeholder="doubao-seed-evolving / qwen-plus / gpt-3.5-turbo" style="margin-bottom:.5rem">
+    
+    <div class="label" style="margin-bottom:.25rem">API Key</div>
+    <input type="password" id="ai-api-key" placeholder="sk-xxxxxxxxxx（敏感信息，只在本地存储）" style="margin-bottom:.5rem">
+    
+    <div class="row" style="gap:.4rem">
+      <button class="btn btn-primary" style="flex:1" onclick="saveAiConfig()">＋ 保存到列表</button>
     </div>
-    <button class="refresh-btn" onclick="checkStatus()" title="刷新状态">↻</button>
+    
+    <div class="label" style="margin:.75rem 0 .25rem;font-weight:600">📋 已保存的模型列表</div>
+    <div id="ai-model-list" style="max-height:180px;overflow-y:auto;font-size:.85rem;border:1px solid var(--line);border-radius:var(--radius-sm);background:#fff">
+      <div style="padding:.75rem;color:#999;text-align:center">暂无保存的模型</div>
+    </div>
+    
+    <div class="msg" id="ai-msg" style="margin-top:.5rem"></div>
+  </div>
+  
+  <div class="chat-box" id="chat-box"><div class="chat-msg ai">你好，我是墨水屏 AI 助手，有什么可以帮你？</div></div>
+  <div class="row">
+    <input type="text" id="ai-input" placeholder="输入消息…" onkeydown="if(event.key==='Enter')aiSend()">
+    <button class="btn btn-outline btn-sm" onclick="aiVoiceInput()">🎤</button>
+    <button class="btn btn-outline btn-sm" style="background:var(--ink);color:#fff;border:none" onclick="aiSend()">发送</button>
   </div>
 </div>
 
+<!-- ============ 随机句子 ============ -->
+<div class="panel" id="panel-quote">
+  <div class="panel-head">随机句子<span class="sub">墨水屏定时轮播名人名言/古诗词</span></div>
+  <div class="label">内容类型</div>
+  <select id="quote-kind">
+    <option value="word">英语单词</option>
+    <option value="sentence">英语句子</option>
+    <option value="poem">古诗词</option>
+    <option value="proverb">名人名言</option>
+    <option value="mix">混合轮播</option>
+  </select>
+  <div class="label" style="margin-top:.5rem">刷新间隔（秒）</div>
+  <input type="number" id="quote-interval" value="30" min="5">
+  <button class="btn btn-primary" onclick="sendQuote()">保存配置</button>
+  <div class="msg" id="quote-msg"></div>
+</div>
+
+<!-- ============ 设备 ============ -->
+<div class="panel" id="panel-device">
+  <div class="panel-head">设备控制<span class="sub">待机模式 / 快捷操作</span></div>
+  <div class="toggle"><div class="tl">待机模式<em>超时后熄屏省电</em></div><label class="switch"><input type="checkbox" id="dev-standby"><span class="slider"></span></label></div>
+  <div class="label" style="margin-top:.5rem">待机超时（分钟）</div>
+  <input type="number" id="dev-standby-timeout" value="10" min="1">
+  <hr>
+  <div class="grid2">
+    <button class="btn btn-outline btn-sm" onclick="devCmd('refresh')">🔄 全屏刷新</button>
+    <button class="btn btn-outline btn-sm" onclick="devCmd('clear')">🧹 清屏</button>
+    <button class="btn btn-outline btn-sm" onclick="devCmd('reboot')">🔁 重启设备</button>
+    <button class="btn btn-outline btn-sm" onclick="devCmd('sleep')">💤 立即待机</button>
+  </div>
+  <button class="btn btn-primary" onclick="sendDeviceConfig()">保存待机配置</button>
+  <div class="msg" id="dev-msg"></div>
+</div>
+
 <script>
-const MAX = 5;
-let items = [];
+/* ===================================================================
+   1. 农历转换引擎 (1900-2050)
+   =================================================================== */
+const LUNAR_INFO = [
+  0x04bd8,0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2,
+  0x04ae0,0x0a5b6,0x0a4d0,0x0d250,0x1d255,0x0b540,0x0d6a0,0x0ada2,0x095b0,0x14977,
+  0x04970,0x0a4b0,0x0b4b5,0x06a50,0x06d40,0x1ab54,0x02b60,0x09570,0x052f2,0x04970,
+  0x06566,0x0d4a0,0x0ea50,0x06e95,0x05ad0,0x02b60,0x186e3,0x092e0,0x1c8d7,0x0c950,
+  0x0d4a0,0x1d8a6,0x0b550,0x056a0,0x1a5b4,0x025d0,0x092d0,0x0d2b2,0x0a950,0x0b557,
+  0x06ca0,0x0b550,0x15355,0x04da0,0x0a5b0,0x14573,0x052b0,0x0a9a8,0x0e950,0x06aa0,
+  0x0aea6,0x0ab50,0x04b60,0x0aae4,0x0a570,0x05260,0x0f263,0x0d950,0x05b57,0x056a0,
+  0x096d0,0x04dd5,0x04ad0,0x0a4d0,0x0d4d4,0x0d250,0x0d558,0x0b540,0x0b6a0,0x195a6,
+  0x095b0,0x049b0,0x0a974,0x0a4b0,0x0b27a,0x06a50,0x06d40,0x0af46,0x0ab60,0x09570,
+  0x04af5,0x04970,0x064b0,0x074a3,0x0ea50,0x06b58,0x05ac0,0x0ab60,0x096d5,0x092e0,
+  0x0c960,0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5,
+  0x0a950,0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930,
+  0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,
+  0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,
+  0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,
+  0x14b63
+];
+const STEMS   = ['甲','乙','丙','丁','戊','己','庚','辛','壬','癸'];
+const BRANCHES = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
+const LUNAR_MONTH = ['正','二','三','四','五','六','七','八','九','十','冬','腊'];
+const LUNAR_DAY   = ['','一','二','三','四','五','六','七','八','九','十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'];
 
-function setToday(){
-  const d = new Date();
-  // 解决时区偏移导致日期少一天的问题
-  const localDate = new Date(d.getTime() - (d.getTimezoneOffset() * 60000)).toISOString().slice(0, 10);
-  document.getElementById('todo-date').value = localDate;
-  updatePreview();
+function lunarYearDays(y){let s=348;for(let i=0x8000;i>0x8;i>>=1)s+=(LUNAR_INFO[y-1900]&i)?1:0;return s+(leapDays(y))}
+function leapMonth(y){return LUNAR_INFO[y-1900]&0xf}
+function leapDays(y){return leapMonth(y)?(LUNAR_INFO[y-1900]&0x10000?30:29):0}
+function monthDays(y,m){return LUNAR_INFO[y-1900]&(0x10000>>m)?30:29}
+
+function solar2lunar(yy, mm, dd){
+  const base = new Date(1900,0,31);
+  const target = new Date(yy, mm-1, dd);
+  let offset = Math.round((target-base)/86400000);
+  let y=1900, m=1, d=1, isLeap=false, temp=0;
+  while(offset>0){
+    temp=lunarYearDays(y);
+    if(offset<temp)break;
+    offset-=temp; y++;
+  }
+  for(let i=0;i<12;i++){
+    temp=monthDays(y,i+1);
+    if(offset>=temp){
+      offset-=temp;
+      if(i+1===leapMonth(y)){
+        temp=leapDays(y);
+        if(offset>=temp){offset-=temp; isLeap=false}
+        else {m=i+1; isLeap=true; break}
+      }
+    } else {m=i+1; break}
+  }
+  d=offset+1;
+  const yearName=STEMS[(y-4)%10]+BRANCHES[(y-4)%12]+'年';
+  const monStr=(isLeap?'闰':'')+LUNAR_MONTH[m-1]+'月';
+  const dayStr=LUNAR_DAY[d];
+  if(d===1){return monStr} // 初一显示月名
+  return dayStr;
 }
 
-function addItem(){
-  if(items.length >= MAX) return;
-  const idx = items.length;
-  items.push('');
-  renderItems();
-  setTimeout(()=>{
-    const inputs = document.querySelectorAll('.item-row input');
-    if(inputs[idx]) inputs[idx].focus();
-  },50);
+/* ===== 节假日/特殊日 ===== */
+function getHoliday(yy, mm, dd, lunarStr){
+  const m=mm, d=dd;
+  // 公历节日
+  const solarHolidays = {
+    '1-1':'元旦','2-14':'情人节','3-8':'妇女节','3-12':'植树节','4-1':'愚人节',
+    '5-1':'劳动节','5-4':'青年节','6-1':'儿童节','7-1':'建党节','8-1':'建军节',
+    '9-10':'教师节','10-1':'国庆节','12-25':'圣诞节'
+  };
+  // 农历节日
+  const lunarMap = {1:1,15:15,5:5,7:7,8:15,9:9,12:30};
+  // 需要知道具体农历月日才能判断；这里简化：用 lunarStr 的关键词
+  if(lunarStr==='正月' || lunarStr.includes('正月') && dd===1) return '春节';
+  if(lunarStr==='腊月' && (d===30||d===29)) return '除夕';
+  
+  const key = m+'-'+d;
+  if(solarHolidays[key]) return solarHolidays[key];
+  
+  // 清明 (4/4 或 4/5)
+  if(m===4 && (d===4||d===5)) return '清明';
+  // 端午 (农历五月初五，大约在6月)
+  // 中秋 (农历八月十五，大约在9月)
+  
+  return null;
 }
 
-function removeItem(i){
-  items.splice(i,1);
-  renderItems();
-  updatePreview();
+// 完整农历节日检测（基于 lunarStr）
+function getLunarHoliday(lunarStr){
+  if(lunarStr==='正月') return '春节';
+  if(lunarStr==='正月' || /正月.*十五/.test(lunarStr)) return null; // 元宵在 lunarStr 判断
+  if(lunarStr.includes('十五') && lunarStr.includes('正')) return '元宵';
+  if(lunarStr.includes('五月初五') || (lunarStr.includes('五月') && lunarStr.includes('初五'))) return '端午';
+  if(lunarStr.includes('七月初七')) return '七夕';
+  if(lunarStr.includes('八月十五') || (lunarStr.includes('八月') && lunarStr.includes('十五'))) return '中秋';
+  if(lunarStr.includes('九月初九')) return '重阳';
+  if(lunarStr.includes('腊月三十') || lunarStr==='腊月') return '除夕';
+  return null;
 }
 
+/* ===================================================================
+   2. 通用工具
+   =================================================================== */
+async function postJSON(url, data){
+  try{
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    const json = await r.json().catch(()=>({}));
+    if(!r.ok) {
+      console.error('[postJSON] 错误响应:', r.status, r.statusText, json);
+      throw new Error(`${r.status} ${r.statusText}: ${json.error || '未知错误'}`);
+    }
+    return json;
+  }catch(e){
+    console.error('[postJSON] 请求失败:', e);
+    throw e;
+  }
+}
+async function getJSON(url){
+  try{
+    const r=await fetch(url);
+    const json = await r.json().catch(()=>({}));
+    if(!r.ok) {
+      console.error('[getJSON] 错误响应:', r.status, r.statusText, json);
+      throw new Error(`${r.status} ${r.statusText}: ${json.error || '未知错误'}`);
+    }
+    return json;
+  }catch(e){
+    console.error('[getJSON] 请求失败:', e);
+    throw e;
+  }
+}
+function msg(el,text,kind=''){
+  if(typeof el==='string') el=document.getElementById(el);
+  if(el){el.textContent=text;el.className='msg'+(kind?' '+kind:'')}
+}
+
+/* ===== 标签切换 ===== */
+document.getElementById('tabs').addEventListener('click',e=>{
+  const t=e.target.closest('.tab'); if(!t)return;
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  const p=document.getElementById('panel-'+t.dataset.tab);
+  if(p){p.classList.add('active');if(t.dataset.tab==='calendar')renderCal();if(t.dataset.tab==='timer')updateTimerDisplay()}
+});
+
+/* ===================================================================
+   3. 待办
+   =================================================================== */
+const MAX=5; let items=[];
+function setToday(){const d=new Date();document.getElementById('todo-date').value=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);updatePreview()}
+function addItem(){if(items.length>=MAX)return;items.push('');renderItems();setTimeout(()=>{const ins=document.querySelectorAll('#items-wrap input');if(ins[items.length-1])ins[items.length-1].focus()},50)}
+function removeItem(i){items.splice(i,1);renderItems();updatePreview()}
 function renderItems(){
-  const wrap = document.getElementById('items-wrap');
-  wrap.innerHTML = items.map((v,i)=>`
-    <div class="item-row">
-      <input type="text" maxlength="20" placeholder="待办内容..." value="${v.replace(/"/g,'&quot;')}"
-        oninput="items[${i}]=this.value;updatePreview()"
-        onkeydown="if(event.key==='Enter'&&${i}===items.length-1&&items.length<${MAX})addItem()">
-      <button class="del-btn" onclick="removeItem(${i})" title="删除">✕</button>
+  document.getElementById('items-wrap').innerHTML=items.map((v,i)=>
+    `<div class="item-row"><input type="text" maxlength="20" placeholder="待办内容..." value="${v.replace(/"/g,'&quot;')}" oninput="items[${i}]=this.value;updatePreview()" onkeydown="if(event.key==='Enter'&&${i}===items.length-1)addItem()"><button class="btn btn-xs" onclick="removeItem(${i})">✕</button></div>`
+  ).join('');
+  document.getElementById('add-btn').style.display=items.length>=MAX?'none':'';
+}
+function updatePreview(){
+  const date=document.getElementById('todo-date').value;
+  const filled=items.filter(v=>v.trim());
+  const pv=document.getElementById('preview');
+  if(!date&&filled.length===0){pv.style.display='none';return}
+  pv.style.display='block';
+  document.getElementById('pv-date').textContent=date?new Date(date+'T00:00:00').toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'}):'';
+  document.getElementById('pv-items').innerHTML=filled.map(v=>`<div class="pv-item">${v.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</div>`).join('')||'<div class="pv-item" style="color:#ccc">暂无待办</div>';
+}
+async function sendTodo(){
+  const date=document.getElementById('todo-date').value,filled=items.filter(v=>v.trim());
+  if(!date)return msg('todo-msg','请选择日期','err');
+  if(!filled.length)return msg('todo-msg','请至少添加一条待办','err');
+  const btn=document.getElementById('todo-send');btn.disabled=true;
+  try{const r=await postJSON('/api/upload',{type:'todo',data:{date,todos:filled}});msg('todo-msg','✓ 已发送 v'+r.version,'ok')}catch(e){msg('todo-msg','发送失败','err')}
+  btn.disabled=false;
+}
+
+/* ===================================================================
+   4. 计时器（真实可运行大数字倒计时）
+   =================================================================== */
+let timerTotal=1500, timerRemain=1500, timerRunning=false, timerInterval=null, timerMode='countdown'; // countdown | stopwatch
+let timerPresetSec=1500;
+
+function fmtTimer(s){const m=Math.floor(s/60),sec=s%60;return String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')}
+
+function updateTimerDisplay(){
+  const el=document.getElementById('timer-digits');
+  el.textContent=timerMode==='stopwatch'?fmtTimer(timerTotal-timerRemain):fmtTimer(timerRemain);
+  el.classList.remove('warning','done');
+  if(timerMode==='countdown'){
+    if(timerRemain<=60&&timerRemain>0)el.classList.add('warning');
+    if(timerRemain<=0&&timerRunning)el.classList.add('done');
+  }
+}
+
+function timerCtrl(action){
+  if(action==='start'){
+    if(timerRunning)return;
+    if(timerRemain<=0&&timerMode==='countdown')timerRemain=timerTotal;
+    timerRunning=true;
+    document.getElementById('timer-play').textContent='⏸';
+    document.getElementById('timer-mode-tag').textContent=timerMode==='stopwatch'?'正计时':'倒计时';
+    timerInterval=setInterval(()=>{
+      if(timerMode==='countdown'){timerRemain--;if(timerRemain<=0){timerRemain=0;timerPause();beep()}}
+      else {timerRemain--}
+      updateTimerDisplay();
+    },1000);
+  }else if(action==='pause'){timerPause()}
+  else if(action==='reset'){timerPause();timerRemain=timerTotal;updateTimerDisplay();timerMode==='countdown'?null:timerTotal=timerRemain;document.getElementById('timer-mode-tag').textContent='就绪'}
+}
+
+function timerPause(){
+  timerRunning=false;clearInterval(timerInterval);
+  document.getElementById('timer-play').textContent='▶';
+  updateTimerDisplay();
+}
+
+function beep(){
+  try{const ctx=new(window.AudioContext||window.webkitAudioContext)();const o=ctx.createOscillator(),g=ctx.createGain();o.connect(g);g.connect(ctx.destination);o.frequency.value=800;o.type='square';g.gain.value=.1;o.start();o.stop(ctx.currentTime+.3)}catch(e){}
+}
+
+document.getElementById('timer-presets').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-sec]');if(!b)return;
+  document.querySelectorAll('#timer-presets button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  const sec=parseInt(b.dataset.sec);
+  if(sec===-1){timerMode='stopwatch';timerTotal=0;timerRemain=0;document.getElementById('timer-mode-tag').textContent='正计时'}
+  else {timerMode='countdown';timerTotal=sec;timerRemain=sec;timerPresetSec=sec;document.getElementById('timer-mode-tag').textContent='倒计时'}
+  timerPause();updateTimerDisplay();
+});
+
+function setCustomTimer(){
+  const v=parseInt(document.getElementById('timer-custom').value)||1500;
+  timerMode='countdown';timerTotal=v;timerRemain=v;timerPresetSec=v;
+  document.querySelectorAll('#timer-presets button').forEach(x=>x.classList.remove('active'));
+  timerPause();updateTimerDisplay();
+}
+
+async function sendTimerConfig(){
+  const mode=document.getElementById('timer-esp-mode').value;
+  try{const r=await postJSON('/api/upload',{type:'timer_config',data:{mode,target_sec:timerPresetSec}});msg('timer-msg','✓ 已推送 v'+r.version,'ok')}catch(e){msg('timer-msg','发送失败','err')}
+}
+
+/* ===================================================================
+   5. 日历（农历+节假日+工作日颜色）
+   =================================================================== */
+let calYear, calMonth;
+function renderCal(y,m){
+  if(!y){const now=new Date();y=now.getFullYear();m=now.getMonth()+1}
+  calYear=y;calMonth=m;
+  const today=new Date(),td=today.getDate(),tm=today.getMonth()+1,ty=today.getFullYear();
+  document.getElementById('cal-title').textContent=y+'年 '+m+'月';
+  const firstDay=new Date(y,m-1,1).getDay();
+  const daysInMonth=new Date(y,m,0).getDate();
+  const prevDays=new Date(y,m-1,0).getDate();
+
+  let html='';
+  // 上月末尾
+  for(let i=firstDay-1;i>=0;i--){
+    const d=prevDays-i;
+    html+=`<div class="cal-cell empty other-month"><span>${d}</span><span class="lunar">&nbsp;</span></div>`;
+  }
+  // 本月
+  for(let d=1;d<=daysInMonth;d++){
+    const dow=new Date(y,m-1,d).getDay();
+    const isToday=(d===td&&m===tm&&y===ty);
+    const isWeekend=(dow===0||dow===6);
+    const lunarStr=solar2lunar(y,m,d);
+    const hol=getHoliday(y,m,d,lunarStr);
+    const lunarHol=getLunarHoliday(lunarStr);
+    const holidayName=hol||lunarHol||'';
+    let cls='cal-cell';
+    if(isToday)cls+=' today';
+    if(isWeekend)cls+=' weekend';
+    if(holidayName)cls+=' holiday';
+    const displayLunar=holidayName||lunarStr;
+    html+=`<div class="${cls}" title="${holidayName||''}" onclick="pickCalDate('${y}','${String(m).padStart(2,'0')}','${String(d).padStart(2,'0')}')">
+      <span>${d}</span><span class="lunar">${displayLunar}</span>
+    </div>`;
+  }
+  // 补满行
+  const total=firstDay+daysInMonth;
+  const remain=total%7?7-total%7:0;
+  for(let i=1;i<=remain;i++){
+    html+=`<div class="cal-cell empty other-month"><span>${i}</span><span class="lunar">&nbsp;</span></div>`;
+  }
+  document.getElementById('cal-days').innerHTML=html;
+}
+
+function calPrevMonth(){calMonth--;if(calMonth<1){calMonth=12;calYear--}renderCal(calYear,calMonth)}
+function calNextMonth(){calMonth++;if(calMonth>12){calMonth=1;calYear++}renderCal(calYear,calMonth)}
+function pickCalDate(y,m,d){
+  document.getElementById('cal-date').value=y+'-'+m+'-'+d;
+  // 切换到待办标签让用户感知
+}
+
+async function sendCalendarEvent(){
+  const date=document.getElementById('cal-date').value,kind=document.getElementById('cal-kind').value,title=document.getElementById('cal-title').value.trim();
+  if(!date||!title)return msg('cal-msg','请填日期和标题','err');
+  try{const r=await postJSON('/api/upload',{type:'calendar_event',data:{date,kind,title}});msg('cal-msg','✓ 已添加','ok')}catch(e){msg('cal-msg','添加失败','err')}
+}
+async function sendCalendarConfig(){
+  const data={lunar:document.getElementById('cal-lunar').checked,holiday:document.getElementById('cal-holiday').checked,workday:document.getElementById('cal-workday').checked};
+  try{const r=await postJSON('/api/upload',{type:'calendar_config',data});msg('cal-msg','✓ 已保存 v'+r.version,'ok')}catch(e){msg('cal-msg','保存失败','err')}
+}
+
+/* ===================================================================
+   6. 小说（TXT 文件上传）
+   =================================================================== */
+let novelChapters=[];
+document.getElementById('novel-page').addEventListener('change',e=>{document.getElementById('novel-interval-wrap').style.display=e.target.value==='auto'?'block':'none'});
+document.getElementById('novel-file').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  document.getElementById('novel-file-name').textContent=f.name;
+  const text=await f.text();let chapters=[];
+  const headRe=/第[一二三四五六七八九十百千零0-9]+[章节回卷]/g;
+  const heads=text.match(headRe);
+  if(heads&&heads.length>=2){
+    chapters=text.split(/(?=第[一二三四五六七八九十百千零0-9]+[章节回卷])/).filter(s=>s.trim()).map((s,i)=>({title:(s.match(/第[一二三四五六七八九十百千零0-9]+[章节回卷][^\n]*/)||['第'+(i+1)+'章'])[0].trim(),text:s.trim()}));
+  }else{
+    chapters=text.split(/\n\s*\n/).filter(s=>s.trim()).map((s,i)=>({title:'段落'+(i+1),text:s.trim()}));
+    if(!chapters.length)chapters=[{title:f.name,text:text.trim()}];
+  }
+  novelChapters=chapters;
+  const info=document.getElementById('novel-info');info.style.display='block';info.textContent='已解析 '+chapters.length+' 章节，共 '+text.length+' 字';
+  if(!document.getElementById('novel-title').value)document.getElementById('novel-title').value=f.name.replace(/\.(txt|text)$/i,'');
+});
+async function sendNovel(){
+  const title=document.getElementById('novel-title').value.trim();
+  if(!title)return msg('novel-msg','请填写书名','err');
+  if(!novelChapters.length)return msg('novel-msg','请先选择 TXT 文件','err');
+  const btn=document.getElementById('novel-send');btn.disabled=true;btn.textContent='上传中…';
+  const data={title,chapters:novelChapters,font_size:parseInt(document.getElementById('novel-font').value),page_mode:document.getElementById('novel-page').value,interval:parseInt(document.getElementById('novel-interval').value)||15};
+  try{const r=await postJSON('/api/upload',{type:'novel',data});msg('novel-msg','✓ 已上传 v'+r.version,'ok')}catch(e){msg('novel-msg','上传失败','err')}
+  btn.disabled=false;btn.textContent='上传小说';
+}
+async function novelCmd(cmd){try{await postJSON('/api/upload',{type:'novel_config',data:{cmd}});msg('novel-msg','✓ 已发送','ok')}catch(e){msg('novel-msg','失败','err')}}
+
+/* ===================================================================
+   7. 漫画
+   =================================================================== */
+document.getElementById('comic-files').addEventListener('change',e=>{document.getElementById('comic-file-name').textContent=e.target.files.length+' 张图片已选择'});
+async function sendComic(){
+  const files=document.getElementById('comic-files').files,title=document.getElementById('comic-title').value.trim();
+  if(!title)return msg('comic-msg','请填写标题','err');if(!files.length)return msg('comic-msg','请选择图片','err');
+  const pages=[];
+  for(const f of files){const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)});pages.push({name:f.name,data:b64})}
+  try{const r=await postJSON('/api/upload',{type:'comic',data:{title,pages}});msg('comic-msg','✓ 已上传 v'+r.version,'ok')}catch(e){msg('comic-msg','上传失败','err')}
+}
+async function comicCmd(cmd){try{await postJSON('/api/upload',{type:'novel_config',data:{cmd,kind:'comic'}});msg('comic-msg','✓ 已发送','ok')}catch(e){msg('comic-msg','失败','err')}}
+
+/* ===================================================================
+   8. 单词
+   =================================================================== */
+let wordList=[];
+document.getElementById('word-file').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  document.getElementById('word-file-name').textContent=f.name;
+  const text=await f.text();
+  wordList=text.split(/\r?\n/).filter(Boolean).map(l=>{const[en,zh]=l.split(/[,，\t]/);return{en:(en||'').trim(),zh:(zh||'').trim()}}).filter(w=>w.en);
+  document.getElementById('word-info').style.display='block';document.getElementById('word-info').textContent='已解析 '+wordList.length+' 个单词';
+  if(wordList.length)document.getElementById('word-book').value='custom';
+});
+async function sendWord(){
+  const book=document.getElementById('word-book').value,per=parseInt(document.getElementById('word-per-day').value)||20;
+  const btn=document.getElementById('word-send');btn.disabled=true;btn.textContent='保存中…';
+  try{
+    if(book==='custom'){
+      if(!wordList.length){msg('word-msg','请先选择词库文件','err');btn.disabled=false;btn.textContent='保存并开始背诵';return}
+      await postJSON('/api/upload',{type:'wordbook',data:{name:'custom',words:wordList}});
+    }else{await postJSON('/api/upload',{type:'wordbook_builtin',data:{book}})}
+    await postJSON('/api/upload',{type:'word_recite_config',data:{per_day:per,book}});
+    msg('word-msg','✓ 已保存','ok');
+  }catch(e){msg('word-msg','保存失败','err')}
+  btn.disabled=false;btn.textContent='保存并开始背诵';
+}
+async function wordCmd(cmd){try{await postJSON('/api/upload',{type:'word_recite_config',data:{cmd}});msg('word-msg','✓ 已发送','ok')}catch(e){}}
+
+/* ===================================================================
+   9. 天气
+   =================================================================== */
+async function fetchWeather(){
+  const city=document.getElementById('weather-city').value.trim();
+  if(!city)return msg('weather-msg','请输入城市名','err');
+  const btn=document.getElementById('weather-send');btn.disabled=true;btn.textContent='抓取中…';
+  msg('weather-msg','正在调用天气 API…');
+  try{
+    // 修复：确保 city 正确编码
+    const url='/api/weather/fetch?city='+encodeURIComponent(city);
+    console.log('[fetchWeather] 请求 URL:', url);
+    
+    const r=await getJSON(url);
+    console.log('[fetchWeather] 响应:', r);
+    
+    msg('weather-msg','✓ 已抓取并推送 v'+r.version,'ok');
+    const box=document.getElementById('weather-result');box.style.display='block';
+    const display = document.getElementById('weather-display');
+    display.textContent='📍 '+r.city+'\n🌡 '+r.temp+'℃ · '+r.text+(r.forecast?'\n\n未来天气：\n'+r.forecast:'');
+  }catch(e){
+    console.error('[fetchWeather] 异常:', e);
+    msg('weather-msg','抓取失败: '+(e.message||e.statusText||e),'err');
+  }
+  btn.disabled=false;btn.textContent='抓取天气';
+}
+
+/* ===================================================================
+   10. AI 助手
+   =================================================================== */
+// AI 预设配置（内置模板）
+const AI_PRESETS = {
+  'qwen': { url: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', modelId: 'qwen-turbo', name: '通义千问' },
+  'qwen-plus': { url: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', modelId: 'qwen-plus', name: '通义千问 Plus' },
+  'doubao': { url: 'https://ark.cn-beijing.volces.com/api/v3/chat/completions', modelId: 'doubao-pro-4k', name: '豆包' },
+  'doubao-seed': { url: 'https://ark.cn-beijing.volces.com/api/v3/responses', modelId: 'doubao-seed-evolving', name: '豆包 Seed' },
+  'gpt35': { url: 'https://api.openai.com/v1/chat/completions', modelId: 'gpt-3.5-turbo', name: 'GPT-3.5' },
+  'gpt4': { url: 'https://api.openai.com/v1/chat/completions', modelId: 'gpt-4', name: 'GPT-4' },
+  'moonshot': { url: 'https://api.moonshot.cn/v1/chat/completions', modelId: 'moonshot-v1-8k', name: 'Kimi' },
+  'deepseek': { url: 'https://api.deepseek.com/chat/completions', modelId: 'deepseek-chat', name: 'DeepSeek' },
+  'wenxinyiyan': { url: 'https://aip.baidubce.com/rpc/2.0/ai_custom/v1/wenxinworkshop/chat/completions_pro', modelId: 'ernie-4.0-8k', name: '文心一言' },
+  'claude': { url: 'https://api.anthropic.com/v1/messages', modelId: 'claude-3-opus-20240229', name: 'Claude' },
+  'gemini': { url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent', modelId: 'gemini-pro', name: 'Gemini' },
+  'ollama': { url: 'http://localhost:11434/api/chat', modelId: 'llama2', name: 'Ollama' },
+  'custom': { url: '', modelId: '', name: '自定义' },
+};
+
+// 已保存模型列表（localStorage 中的 key）
+const AI_MODELS_KEY = 'ai_model_list';
+let activeModelIndex = -1; // 当前选中的模型索引
+
+function setAiPreset(preset) {
+  if (!preset) return;
+  const cfg = AI_PRESETS[preset];
+  if (cfg) {
+    document.getElementById('ai-api-url').value = cfg.url;
+    document.getElementById('ai-model-id').value = cfg.modelId;
+    if (!document.getElementById('ai-config-name').value) {
+      document.getElementById('ai-config-name').value = cfg.name;
+    }
+    msg('ai-msg', `✓ 已填充 ${cfg.name} 预设，请输入 API Key 和配置名称`, 'ok');
+  }
+}
+
+function getModelList() {
+  try {
+    const saved = localStorage.getItem(AI_MODELS_KEY);
+    return saved ? JSON.parse(saved) : [];
+  } catch (e) { return []; }
+}
+
+function saveModelList(list) {
+  localStorage.setItem(AI_MODELS_KEY, JSON.stringify(list));
+}
+
+function renderModelList() {
+  const list = getModelList();
+  const container = document.getElementById('ai-model-list');
+  if (!list.length) {
+    container.innerHTML = '<div style="padding:.75rem;color:#999;text-align:center">暂无保存的模型</div>';
+    return;
+  }
+  container.innerHTML = list.map((m, i) => `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:.5rem .75rem;border-bottom:1px solid var(--line);cursor:pointer;${activeModelIndex === i ? 'background:#eee;font-weight:600' : ''}" onclick="selectModel(${i})">
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${activeModelIndex === i ? '● ' : ''}${m.name || '未命名'}</div>
+        <div style="font-size:.75rem;color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${m.modelId} · ${m.url.replace(/https?:\/\//,'').split('/')[0]}</div>
+      </div>
+      <button class="btn btn-outline btn-sm" style="flex-shrink:0;font-size:.7rem;padding:2px 6px;color:#d33;border-color:#fcc" onclick="event.stopPropagation();deleteModel(${i})">删除</button>
     </div>
   `).join('');
-  const addBtn = document.getElementById('add-btn');
-  addBtn.style.display = items.length >= MAX ? 'none' : '';
 }
 
-function updatePreview(){
-  const date = document.getElementById('todo-date').value;
-  const filled = items.filter(v=>v.trim());
-  const pv = document.getElementById('preview');
-  if(!date && filled.length===0){ pv.style.display='none'; return; }
-  pv.style.display='block';
-  if(date){
-    const d = new Date(date+'T00:00:00');
-    document.getElementById('pv-date').textContent = d.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'});
+function saveAiConfig() {
+  const name = document.getElementById('ai-config-name').value.trim();
+  const url = document.getElementById('ai-api-url').value.trim();
+  const modelId = document.getElementById('ai-model-id').value.trim();
+  const key = document.getElementById('ai-api-key').value.trim();
+  
+  if (!url || !modelId || !key) {
+    msg('ai-msg', '❌ API 地址、模型 ID、API Key 都不能为空', 'err');
+    return;
+  }
+  if (!name) {
+    msg('ai-msg', '❌ 请给这个配置起个名字', 'err');
+    return;
+  }
+  
+  const list = getModelList();
+  // 如果有选中的模型则更新，否则新增
+  if (activeModelIndex >= 0 && activeModelIndex < list.length) {
+    list[activeModelIndex] = { name, url, modelId, key };
+    msg('ai-msg', `✓ 已更新「${name}」配置`, 'ok');
   } else {
-    document.getElementById('pv-date').textContent = '';
+    list.push({ name, url, modelId, key });
+    activeModelIndex = list.length - 1;
+    msg('ai-msg', `✓ 已保存「${name}」到模型列表`, 'ok');
   }
-  document.getElementById('pv-items').innerHTML = filled.map(v=>`<div class="preview-item">${escapeHtml(v)}</div>`).join('') || '<div class="preview-item" style="color:#a1a1aa">暂无待办</div>';
+  saveModelList(list);
+  renderModelList();
 }
 
-function escapeHtml(str) {
-  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+function selectModel(i) {
+  const list = getModelList();
+  if (i < 0 || i >= list.length) return;
+  activeModelIndex = i;
+  const m = list[i];
+  document.getElementById('ai-config-name').value = m.name || '';
+  document.getElementById('ai-api-url').value = m.url || '';
+  document.getElementById('ai-model-id').value = m.modelId || '';
+  document.getElementById('ai-api-key').value = m.key || '';
+  renderModelList();
+  msg('ai-msg', `✓ 已选择「${m.name}」`, 'ok');
 }
 
-async function sendToESP32(){
-  const date = document.getElementById('todo-date').value;
-  const filled = items.filter(v=>v.trim());
-  if(!date){ setStatus('请选择日期','err'); return; }
-  if(filled.length===0){ setStatus('请至少添加一条待办','err'); return; }
+function deleteModel(i) {
+  const list = getModelList();
+  if (i < 0 || i >= list.length) return;
+  const name = list[i].name;
+  if (!confirm(`确定删除「${name}」吗？`)) return;
+  list.splice(i, 1);
+  if (activeModelIndex === i) {
+    activeModelIndex = -1;
+    clearAiForm();
+  } else if (activeModelIndex > i) {
+    activeModelIndex--;
+  }
+  saveModelList(list);
+  renderModelList();
+  msg('ai-msg', `已删除「${name}」`, 'ok');
+}
 
-  const btn = document.getElementById('send-btn');
-  btn.disabled = true;
-  btn.textContent = '发送中…';
-  setStatus('');
+function clearAiForm() {
+  document.getElementById('ai-config-name').value = '';
+  document.getElementById('ai-api-url').value = '';
+  document.getElementById('ai-model-id').value = '';
+  document.getElementById('ai-api-key').value = '';
+}
 
-  const payload = { date, todos: filled };
+// 页面加载时渲染模型列表
+window.addEventListener('load', () => {
+  renderModelList();
+  // 自动选择第一个模型
+  const list = getModelList();
+  if (list.length > 0) selectModel(0);
+});
 
-  try {
-    const res = await fetch('/api/todos', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify(payload)
+function chatAppend(role,text){const box=document.getElementById('chat-box');const d=document.createElement('div');d.className='chat-msg '+role;d.textContent=text;box.appendChild(d);box.scrollTop=box.scrollHeight}
+
+async function aiSend(){
+  const inp=document.getElementById('ai-input'),text=inp.value.trim();
+  if(!text)return;chatAppend('user',text);inp.value='';
+  
+  // 使用当前选中的模型配置
+  const list = getModelList();
+  const m = activeModelIndex >= 0 && activeModelIndex < list.length ? list[activeModelIndex] : null;
+  
+  if (!m || !m.url || !m.key) {
+    chatAppend('ai','❌ 未选择模型。请先在上方选择一个已保存的模型，或新建并保存配置后再试。');
+    return;
+  }
+  
+  try{
+    const r=await postJSON('/api/upload', {
+      type: 'ai_chat',
+      data: { role: 'user', text, api_url: m.url, model_id: m.modelId, api_key: m.key }
     });
-    if(res.ok){
-      const data = await res.json();
-      setStatus('✓ 已保存到云端 (v' + data.version + ')，墨水屏将在下次轮询时更新','ok');
-      checkStatus(); // 发送后刷新设备状态
-    } else {
-      setStatus('保存失败（' + res.status + '）','err');
-    }
-  } catch(e) {
-    setStatus('无法连接到服务器，请检查网络','err');
+    chatAppend('ai','(已发送给墨水屏 AI)'); 
+    if(r.reply) chatAppend('ai',r.reply);
+  }catch(e){ 
+    console.error('AI 发送失败:',e);
+    chatAppend('ai','❌ 发送失败: '+(e.message||'连接错误'));
   }
-
-  btn.disabled = false;
-  btn.textContent = '发送到墨水屏';
+}
+async function aiVoiceInput(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR) {
+    alert('浏览器不支持语音识别，请使用 Chrome 或 Edge');
+    return;
+  }
+  const rec=new SR();
+  rec.lang='zh-CN';
+  rec.continuous=false;
+  rec.interimResults=false;
+  rec.onresult=e=>{
+    const transcript=e.results[0][0].transcript;
+    document.getElementById('ai-input').value=transcript;
+    chatAppend('system','🎤 语音识别: '+transcript);
+  };
+  rec.onerror=e=>{
+    chatAppend('system','❌ 语音识别失败: '+e.error);
+    console.error('语音识别错误:',e);
+  };
+  try{
+    chatAppend('system','🎤 请说话...');
+    rec.start();
+  }catch(e){
+    chatAppend('system','❌ 无法启动语音识别: '+e.message);
+  }
 }
 
+/* ===================================================================
+   11. 随机句子
+   =================================================================== */
+async function sendQuote(){
+  const data={kind:document.getElementById('quote-kind').value,interval:parseInt(document.getElementById('quote-interval').value)||30};
+  try{const r=await postJSON('/api/upload',{type:'quote_config',data});msg('quote-msg','✓ 已保存 v'+r.version,'ok')}catch(e){msg('quote-msg','保存失败','err')}
+}
+
+/* ===================================================================
+   12. 设备
+   =================================================================== */
+async function sendDeviceConfig(){
+  const data={standby:document.getElementById('dev-standby').checked,timeout:parseInt(document.getElementById('dev-standby-timeout').value)||10};
+  try{const r=await postJSON('/api/upload',{type:'standby_config',data});msg('dev-msg','✓ 已保存 v'+r.version,'ok')}catch(e){msg('dev-msg','保存失败','err')}
+}
+async function devCmd(action){try{const r=await postJSON('/api/upload',{type:'device_config',data:{action}});msg('dev-msg','✓ '+action+' v'+r.version,'ok')}catch(e){msg('dev-msg','失败','err')}}
+
+/* ===================================================================
+   13. 设备状态
+   =================================================================== */
 async function checkStatus(){
-  try {
-    const res = await fetch('/api/status');
-    if(res.ok){
-      const status = await res.json();
-      const card = document.getElementById('esp32-status');
-      const text = document.getElementById('esp-status-text');
-      const detail = document.getElementById('esp-status-detail');
-      
-      card.style.display = 'flex';
-      if(status.online){
-        card.className = 'status-card';
-        text.textContent = '在线';
-        let details = [];
-        if(status.battery !== null) details.push('电量: ' + status.battery + '%');
-        if(status.lastUpdate){
-          const d = new Date(status.lastUpdate);
-          details.push('更新: ' + d.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}));
-        }
-        detail.textContent = details.join(' · ');
-        detail.style.display = details.length > 0 ? 'block' : 'none';
-      } else {
-        card.className = 'status-card offline';
-        text.textContent = '离线';
-        detail.textContent = status.lastUpdate ? '上次在线: ' + new Date(status.lastUpdate).toLocaleString('zh-CN') : '暂无数据';
-        detail.style.display = 'block';
-      }
-    }
-  } catch(e) {
-    console.error('获取状态失败:', e);
-  }
+  try{
+    const s=await getJSON('/api/status'),pill=document.getElementById('status-pill'),tx=document.getElementById('status-tx');
+    if(s.online){pill.classList.remove('off');tx.textContent='在线'+(s.battery!==null?' · '+s.battery+'% ':'')+(s.ip?' · '+s.ip:'')}
+    else{pill.classList.add('off');tx.textContent='离线'}
+  }catch(e){document.getElementById('status-pill').classList.add('off')}
 }
 
-function setStatus(msg, type=''){
-  const el = document.getElementById('status');
-  el.textContent = msg;
-  el.className = 'status' + (type?' '+type:'');
-}
-
-// 初始化
-setToday();
-addItem();
-checkStatus(); // 页面加载时检查设备状态
+/* ===================================================================
+   启动
+   =================================================================== */
+setToday();addItem();renderCal();checkStatus();
 </script>
-
 </body>
 </html>
